@@ -1,0 +1,44 @@
+{
+  "project": "pointr-through-the-tunnel",
+  "version": "0.1.0",
+  "synchronizer": {
+    "target_hz": 50,
+    "dt_sec": 0.02,
+    "single_initial_offset": true,
+    "max_imu_gap_sec": 0.25
+  },
+  "warmup": {
+    "duration_sec": 45,
+    "min_duration_sec": 30,
+    "max_duration_sec": 60
+  },
+  "ekf_1d": {
+    "state": ["s", "v", "b_a"],
+    "process_noise_accel": 0.5,
+    "process_noise_bias": 0.01,
+    "gps_pos_noise_std_m": 3.0,
+    "gps_vel_noise_std_mps": 0.5
+  },
+  "gru": {
+    "target": "delta_v",
+    "window_sec": 2.0,
+    "window_steps": 100,
+    "hidden_size": 64,
+    "num_layers": 1,
+    "dropout": 0.1,
+    "integration": "trapezoidal"
+  },
+  "map_matching": {
+    "mode": "lateral_projection",
+    "enabled": true
+  },
+  "gps_recovery": {
+    "required_valid_fixes": 3,
+    "blend_duration_sec": 5.0
+  },
+  "dataset": {
+    "source": "gsdc_mini_slice",
+    "target_drive_count_min": 6,
+    "target_drive_count_max": 8
+  }
+}

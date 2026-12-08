@@ -1,0 +1,52 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Packaging / build artifacts
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments & env files
+.venv/
+venv/
+env/
+.env
+
+# Testing, typing, linting, coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDEs & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# PyTorch / training caches (do NOT ignore *.pt or *.json for artifacts/)
+.torch/
+wandb/
+runs/
+*.ckpt
+
+# Jupyter checkpoints (keep kaggle/*.ipynb tracked)
+**/.ipynb_checkpoints/
+!kaggle/*.ipynb
+
+# Raw & intermediate local data (keep folder via .gitkeep)
+data/*
+!data/.gitkeep
+
+# Prevent accidental commits of large archives
+*.zip
+*.tar.gz
+*.tgz
+*.7z
