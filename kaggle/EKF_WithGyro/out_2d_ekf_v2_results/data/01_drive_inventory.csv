@@ -1,0 +1,9 @@
+split,drive_id,path,dur_s,stop_pct,gt_max_gap_s,gt_acc_p95_m,v_mean_mps,v_max_mps,imu_hz_raw,imu_gap_pct,mean_ax,mean_ay,mean_az
+train,2021-12-08-US-LAX-3/SamsungGalaxyS20Ultra,/kaggle/input/competitions/smartphone-decimeter-2022/train/2021-12-08-US-LAX-3/SamsungGalaxyS20Ultra,1416.0,13.48,1.0,0.1,13.1,32.5,50.0,0.0,-0.31,9.59,-2.07
+train,2021-07-19-US-MTV-1/SamsungGalaxyS20Ultra,/kaggle/input/competitions/smartphone-decimeter-2022/train/2021-07-19-US-MTV-1/SamsungGalaxyS20Ultra,1896.0,6.96,1.0,0.1,22.2,34.8,50.0,0.0,-0.29,9.63,-1.88
+train,2021-12-15-US-MTV-1/SamsungGalaxyS20Ultra,/kaggle/input/competitions/smartphone-decimeter-2022/train/2021-12-15-US-MTV-1/SamsungGalaxyS20Ultra,1466.0,14.18,1.0,0.1,20.8,37.7,50.0,0.0,-0.29,9.66,-1.61
+validation,2021-12-08-US-LAX-1/SamsungGalaxyS20Ultra,/kaggle/input/competitions/smartphone-decimeter-2022/train/2021-12-08-US-LAX-1/SamsungGalaxyS20Ultra,1440.0,10.69,1.0,0.1,14.5,36.1,50.0,0.0,-0.29,9.59,-2.04
+test,2021-03-16-US-MTV-3/SamsungGalaxyS20Ultra,/kaggle/input/competitions/smartphone-decimeter-2022/train/2021-03-16-US-MTV-3/SamsungGalaxyS20Ultra,1458.0,5.35,1.0,0.1,23.0,40.8,50.0,0.0,-0.15,9.7,-1.25
+test,2021-04-02-US-SJC-1/SamsungGalaxyS20Ultra,/kaggle/input/competitions/smartphone-decimeter-2022/train/2021-04-02-US-SJC-1/SamsungGalaxyS20Ultra,2283.0,5.39,1.0,0.1,21.1,39.0,50.0,0.0,-0.31,9.69,-1.29
+test,2021-12-28-US-MTV-1/SamsungGalaxyS20Ultra,/kaggle/input/competitions/smartphone-decimeter-2022/train/2021-12-28-US-MTV-1/SamsungGalaxyS20Ultra,1614.0,16.35,1.0,0.1,19.3,32.1,50.0,0.0,-0.26,9.61,-2.01
+test,2021-12-09-US-LAX-2/SamsungGalaxyS20Ultra,/kaggle/input/competitions/smartphone-decimeter-2022/train/2021-12-09-US-LAX-2/SamsungGalaxyS20Ultra,1099.0,15.55,1.0,0.1,19.5,33.9,50.0,0.0,-0.27,9.6,-1.96

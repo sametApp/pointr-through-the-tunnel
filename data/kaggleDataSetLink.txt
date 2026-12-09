@@ -1,0 +1,2 @@
+"gsdc_s20ultra_8drives_data" used in this project is small portion of kaggle public dataset which's link below:
+https://www.kaggle.com/competitions/smartphone-decimeter-2022

@@ -41,9 +41,11 @@ runs/
 **/.ipynb_checkpoints/
 !kaggle/*.ipynb
 
-# Raw & intermediate local data (keep folder via .gitkeep)
+# Raw & intermediate local data (keep tracked mini-slice & metadata)
 data/*
 !data/.gitkeep
+!data/kaggleDataSetLink.txt
+!data/gsdc_s20ultra_8drives_data/
 
 # Prevent accidental commits of large archives
 *.zip

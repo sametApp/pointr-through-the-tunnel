@@ -1,0 +1,164 @@
+{
+  "created_utc": "2026-12-09T17:29:04.633903+00:00",
+  "seed": 42,
+  "config": {
+    "phone_model": "SamsungGalaxyS20Ultra",
+    "target_hz": 50,
+    "dt_sec": 0.02,
+    "max_imu_gap_sec": 0.25,
+    "gt_upsampling_enabled": false,
+    "synthetic_gps_noise": false,
+    "kf_mode": "continuous",
+    "kf_q_accel": 1.5,
+    "kf_q_bias": 0.002,
+    "kf_r_pos_std_m": 3.0,
+    "kf_r_vel_std_mps": 0.4,
+    "kf_p0_diag": [
+      25.0,
+      4.0,
+      0.25
+    ],
+    "kf_imu_gap_cov_scale": 10.0,
+    "outage_durations_sec": [
+      30,
+      60,
+      120,
+      300
+    ],
+    "pre_outage_plot_sec": 30.0,
+    "post_outage_recovery_sec": 30.0,
+    "stop_speed_threshold_mps": 0.5
+  },
+  "split_manifest": {
+    "train": [
+      "2021-12-08-US-LAX-3/SamsungGalaxyS20Ultra",
+      "2021-07-19-US-MTV-1/SamsungGalaxyS20Ultra",
+      "2021-12-15-US-MTV-1/SamsungGalaxyS20Ultra"
+    ],
+    "validation": [
+      "2021-12-08-US-LAX-1/SamsungGalaxyS20Ultra"
+    ],
+    "test": [
+      "2021-03-16-US-MTV-3/SamsungGalaxyS20Ultra",
+      "2021-04-02-US-SJC-1/SamsungGalaxyS20Ultra",
+      "2021-12-28-US-MTV-1/SamsungGalaxyS20Ultra",
+      "2021-12-09-US-LAX-2/SamsungGalaxyS20Ultra"
+    ]
+  },
+  "eda_nonstop_windows": {
+    "2021-12-08-US-LAX-1/SamsungGalaxyS20Ultra": [
+      125.0,
+      484.0
+    ],
+    "2021-03-16-US-MTV-3/SamsungGalaxyS20Ultra": [
+      301.0,
+      1312.0
+    ],
+    "2021-04-02-US-SJC-1/SamsungGalaxyS20Ultra": [
+      137.0,
+      844.0
+    ],
+    "2021-12-28-US-MTV-1/SamsungGalaxyS20Ultra": [
+      202.0,
+      791.0
+    ],
+    "2021-12-09-US-LAX-2/SamsungGalaxyS20Ultra": [
+      583.0,
+      992.0
+    ]
+  },
+  "kf_parameters": {
+    "q_accel": 1.5,
+    "q_bias": 0.002,
+    "r_pos_std_m": 3.0,
+    "r_vel_std_mps": 0.4
+  },
+  "train_open_sky_check": [
+    {
+      "drive_id": "2021-12-08-US-LAX-3/SamsungGalaxyS20Ultra",
+      "q_accel": 1.5,
+      "q_bias": 0.002,
+      "r_pos": 3.0,
+      "r_vel": 0.4,
+      "mean_nis": 0.867,
+      "prior_1hz_pos_rmse_m": 0.545,
+      "prior_1hz_vel_rmse_mps": 0.481,
+      "ba_mean_mps2": -0.3132,
+      "ba_std_mps2": 0.1017
+    },
+    {
+      "drive_id": "2021-07-19-US-MTV-1/SamsungGalaxyS20Ultra",
+      "q_accel": 1.5,
+      "q_bias": 0.002,
+      "r_pos": 3.0,
+      "r_vel": 0.4,
+      "mean_nis": 1.848,
+      "prior_1hz_pos_rmse_m": 1.018,
+      "prior_1hz_vel_rmse_mps": 0.701,
+      "ba_mean_mps2": 0.2335,
+      "ba_std_mps2": 0.1291
+    },
+    {
+      "drive_id": "2021-12-15-US-MTV-1/SamsungGalaxyS20Ultra",
+      "q_accel": 1.5,
+      "q_bias": 0.002,
+      "r_pos": 3.0,
+      "r_vel": 0.4,
+      "mean_nis": 0.683,
+      "prior_1hz_pos_rmse_m": 0.485,
+      "prior_1hz_vel_rmse_mps": 0.427,
+      "ba_mean_mps2": 0.099,
+      "ba_std_mps2": 0.0413
+    }
+  ],
+  "test_summary": [
+    {
+      "split": "test",
+      "outage_sec": 30,
+      "stop_ratio_pct": 0.0,
+      "mean_speed_mps": 23.21,
+      "velocity_rmse_mps": 3.07,
+      "position_rmse_m": 36.75,
+      "max_pos_err_m": 75.07,
+      "pos_3sigma_cov_pct": 83.06,
+      "rec_5s_pos_err_m": 0.23,
+      "rec_15s_pos_err_m": 0.37
+    },
+    {
+      "split": "test",
+      "outage_sec": 60,
+      "stop_ratio_pct": 0.0,
+      "mean_speed_mps": 24.36,
+      "velocity_rmse_mps": 5.03,
+      "position_rmse_m": 132.33,
+      "max_pos_err_m": 260.08,
+      "pos_3sigma_cov_pct": 69.99,
+      "rec_5s_pos_err_m": 0.2,
+      "rec_15s_pos_err_m": 0.25
+    },
+    {
+      "split": "test",
+      "outage_sec": 120,
+      "stop_ratio_pct": 0.0,
+      "mean_speed_mps": 26.08,
+      "velocity_rmse_mps": 8.43,
+      "position_rmse_m": 414.4,
+      "max_pos_err_m": 853.1,
+      "pos_3sigma_cov_pct": 62.29,
+      "rec_5s_pos_err_m": 0.16,
+      "rec_15s_pos_err_m": 0.23
+    },
+    {
+      "split": "test",
+      "outage_sec": 300,
+      "stop_ratio_pct": 0.0,
+      "mean_speed_mps": 26.08,
+      "velocity_rmse_mps": 14.3,
+      "position_rmse_m": 1821.44,
+      "max_pos_err_m": 3667.16,
+      "pos_3sigma_cov_pct": 51.14,
+      "rec_5s_pos_err_m": 0.25,
+      "rec_15s_pos_err_m": 0.28
+    }
+  ]
+}
