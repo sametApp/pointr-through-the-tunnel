@@ -15,8 +15,9 @@ The project evaluates a controlled **two-filter ablation** across **49 common-co
 
 No build step, package manager, or internet connection is required to run the simulator (`0` external network requests):
 
-1. **Direct file open (simplest):** Double-click [`simulator/index.html`](simulator/index.html) (opens via `file://`).
-2. **Or local static HTTP server:**
+1. **Live Web Demo (GitHub Pages):** https://sametapp.github.io/pointr-through-the-tunnel/
+2. **Direct file open (local, zero-install):** Double-click [`simulator/index.html`](simulator/index.html) (opens via `file://`).
+3. **Or local static HTTP server:**
    ```bash
    python -m http.server --directory simulator 8000
    ```
