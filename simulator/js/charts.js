@@ -39,10 +39,11 @@ function syncCanvasDpr(canvas) {
   return { ctx, w, h, dpr };
 }
 
-function getOffscreen(canvas, key, w, h, dpr) {
+function getOffscreen(canvas, key, w, h, dpr, bundle) {
   let entry = cacheMap.get(canvas);
   if (
     entry &&
+    entry.bundle === bundle &&
     entry.key === key &&
     entry.w === w &&
     entry.h === h &&
@@ -55,7 +56,7 @@ function getOffscreen(canvas, key, w, h, dpr) {
   off.height = Math.round(h * dpr);
   const octx = off.getContext("2d");
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  entry = { key, w, h, dpr, off };
+  entry = { key, w, h, dpr, bundle, off };
   cacheMap.set(canvas, entry);
   return { hit: false, off, octx };
 }
@@ -173,7 +174,7 @@ export function renderErrorChart(canvas, bundle, tRel, options = { mode: "both" 
   const yToPx = (val) => plot.y + plot.h - Math.min(1, Math.max(0, val / yMax)) * plot.h;
 
   const key = `err|${bundle.scenario.id}|${mode}|${yMax}`;
-  const cache = getOffscreen(canvas, key, w, h, dpr);
+  const cache = getOffscreen(canvas, key, w, h, dpr, bundle);
 
   if (!cache.hit) {
     const octx = cache.octx;
@@ -291,7 +292,7 @@ export function renderSensorsChart(canvas, bundle, tRel) {
   const yMapW = (v) => botBand.y + botBand.h * 0.5 - Math.max(-1, Math.min(1, v / wLim)) * (botBand.h * 0.45);
 
   const key = `sens|${bundle.scenario.id}|${aLim}|${wLim}`;
-  const cache = getOffscreen(canvas, key, w, h, dpr);
+  const cache = getOffscreen(canvas, key, w, h, dpr, bundle);
 
   if (!cache.hit) {
     const octx = cache.octx;

@@ -1,4 +1,5 @@
-import { getIndex, loadScenario } from "./loader.js";
+import { getIndex, loadDrive } from "./loader.js";
+import { simulateScenario } from "./filters.js";
 import { createClock, stateAt, fitViewport } from "./playback.js";
 import { renderMap, formatDistance } from "./map.js";
 import { renderErrorChart, renderSensorsChart, chartTimeAtX } from "./charts.js";
@@ -17,6 +18,17 @@ const TAG_TOOLTIPS = {
 };
 
 const WARN_TAGS = new Set(["graded", "short_<500m", "stress_>5km"]);
+
+const KF1D_TUNING_KEYS = ["q_accel", "q_bias", "r_pos_std_m", "r_vel_std_mps"];
+const EKF2D_TUNING_KEYS = [
+  "q_accel",
+  "q_gyro",
+  "q_ba",
+  "q_bg",
+  "r_pos_std_m",
+  "r_vel_std_mps",
+  "r_yaw_std_deg",
+];
 
 const dom = {
   routeSelect: document.getElementById("routeSelect"),
@@ -38,6 +50,7 @@ const dom = {
   propSpeed: document.getElementById("propSpeed"),
   propHeading: document.getElementById("propHeading"),
   propGrade: document.getElementById("propGrade"),
+  liveComputeBadge: document.getElementById("liveComputeBadge"),
   livePhaseLabel: document.getElementById("livePhaseLabel"),
   hudGt: document.getElementById("hudGt"),
   hudKfRow: document.getElementById("hudKfRow"),
@@ -54,11 +67,23 @@ const dom = {
   speedButtons: Array.from(document.querySelectorAll(".speed-btn")),
   timeSlider: document.getElementById("timeSlider"),
   timeReadout: document.getElementById("timeReadout"),
+  kf1dStatusPill: document.getElementById("kf1dStatusPill"),
+  ekf2dStatusPill: document.getElementById("ekf2dStatusPill"),
+  resetKf1dParamsBtn: document.getElementById("resetKf1dParamsBtn"),
+  resetEkf2dParamsBtn: document.getElementById("resetEkf2dParamsBtn"),
+  paramInputs: Array.from(document.querySelectorAll(".param-input")),
 };
 
 const app = {
   index: null,
+  defaults: null,
+  routeById: new Map(),
   scenarioById: new Map(),
+  currentEntry: null,
+  currentDrive: null,
+  params: { kf1d: {}, ekf2d: {} },
+  hasPendingParamEdits: false,
+  lastComputeMs: null,
   bundle: null,
   viewport: null,
   viewportPoints: null,
@@ -69,6 +94,10 @@ const app = {
   loadToken: 0,
 };
 
+function clonePlain(obj) {
+  return JSON.parse(JSON.stringify(obj || {}));
+}
+
 function showError(msg) {
   dom.errorBanner.textContent = msg;
   dom.errorBanner.hidden = false;
@@ -77,6 +106,85 @@ function showError(msg) {
 function clearError() {
   dom.errorBanner.hidden = true;
   dom.errorBanner.textContent = "";
+}
+
+function getInputEl(filterName, key) {
+  return document.getElementById(`${filterName}_${key}`);
+}
+
+function approxEqual(a, b) {
+  return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b));
+}
+
+function updateTuningStatusPills() {
+  if (!app.defaults) return;
+  const kfDef = app.defaults.kf_1d;
+  const ekfDef = app.defaults.ekf_2d;
+
+  const kfModified = KF1D_TUNING_KEYS.some((k) => !approxEqual(app.params.kf1d[k], Number(kfDef[k])));
+  dom.kf1dStatusPill.textContent = kfModified ? "Modified" : "Default";
+  dom.kf1dStatusPill.classList.toggle("is-modified", kfModified);
+
+  const ekfModified = EKF2D_TUNING_KEYS.some((k) => !approxEqual(app.params.ekf2d[k], Number(ekfDef[k])));
+  dom.ekf2dStatusPill.textContent = ekfModified ? "Modified" : "Default";
+  dom.ekf2dStatusPill.classList.toggle("is-modified", ekfModified);
+}
+
+function syncInputsFromParams(filterFilter = null) {
+  if (!filterFilter || filterFilter === "kf1d") {
+    for (const k of KF1D_TUNING_KEYS) {
+      const el = getInputEl("kf1d", k);
+      if (!el) continue;
+      el.value = String(app.params.kf1d[k]);
+      el.classList.remove("is-invalid");
+      el.removeAttribute("aria-invalid");
+    }
+  }
+  if (!filterFilter || filterFilter === "ekf2d") {
+    for (const k of EKF2D_TUNING_KEYS) {
+      const el = getInputEl("ekf2d", k);
+      if (!el) continue;
+      el.value = String(app.params.ekf2d[k]);
+      el.classList.remove("is-invalid");
+      el.removeAttribute("aria-invalid");
+    }
+  }
+  updateTuningStatusPills();
+}
+
+function readAndValidateParamInputs() {
+  const nextKf = { ...app.params.kf1d };
+  const nextEkf = { ...app.params.ekf2d };
+  let firstError = null;
+
+  for (const input of dom.paramInputs) {
+    const filterName = input.dataset.filter;
+    const key = input.dataset.key;
+    const raw = input.value.trim();
+    const val = raw === "" ? NaN : Number(raw);
+    const valid = Number.isFinite(val) && val > 0;
+    input.classList.toggle("is-invalid", !valid);
+    if (!valid) {
+      input.setAttribute("aria-invalid", "true");
+      if (!firstError) {
+        firstError = `Invalid ${filterName === "kf1d" ? "1D KF" : "2D EKF"} parameter "${key}": must be a positive finite number (> 0).`;
+      }
+    } else {
+      input.removeAttribute("aria-invalid");
+      if (filterName === "kf1d") nextKf[key] = val;
+      else if (filterName === "ekf2d") nextEkf[key] = val;
+    }
+  }
+
+  return { valid: firstError === null, error: firstError, nextKf, nextEkf };
+}
+
+function updateComputeBadge(computeMs) {
+  if (Number.isFinite(computeMs)) {
+    dom.liveComputeBadge.textContent = `Live JS · ${computeMs.toFixed(1)} ms`;
+  } else {
+    dom.liveComputeBadge.textContent = "Live JS · — ms";
+  }
 }
 
 function collectViewportPoints(bundle) {
@@ -300,6 +408,54 @@ function renderFrame() {
   updateLiveUI(app.bundle, state);
 }
 
+function applyParamsAndRerun({ preserveTime = true } = {}) {
+  const check = readAndValidateParamInputs();
+  if (!check.valid) {
+    showError(check.error);
+    return false;
+  }
+
+  clearError();
+  app.params.kf1d = check.nextKf;
+  app.params.ekf2d = check.nextEkf;
+  app.hasPendingParamEdits = false;
+  updateTuningStatusPills();
+
+  if (!app.currentDrive || !app.currentEntry) {
+    return true;
+  }
+
+  const prevT = app.clock ? app.clock.now() : null;
+  const { bundle, computeMs } = simulateScenario(
+    app.currentDrive,
+    app.currentEntry,
+    app.params,
+    app.defaults
+  );
+  app.bundle = bundle;
+  app.lastComputeMs = computeMs;
+  updateComputeBadge(computeMs);
+
+  if (preserveTime && prevT !== null && app.clock) {
+    app.clock.seek(prevT);
+  }
+  renderMetricsTable(bundle);
+  renderFrame();
+  return true;
+}
+
+function resetFilterParams(which) {
+  if (!app.defaults) return;
+  if (which === "kf1d") {
+    app.params.kf1d = clonePlain(app.defaults.kf_1d);
+    syncInputsFromParams("kf1d");
+  } else if (which === "ekf2d") {
+    app.params.ekf2d = clonePlain(app.defaults.ekf_2d);
+    syncInputsFromParams("ekf2d");
+  }
+  applyParamsAndRerun({ preserveTime: true });
+}
+
 async function selectScenario(scenarioId) {
   const entry = app.scenarioById.get(scenarioId);
   if (!entry) return;
@@ -310,10 +466,28 @@ async function selectScenario(scenarioId) {
   clearError();
 
   try {
-    const bundle = await loadScenario(entry);
+    const routeEntry = app.routeById.get(entry.route_id) || entry.route_id;
+    const driveData = await loadDrive(routeEntry);
+    if (token !== app.loadToken) return;
+
+    app.currentEntry = entry;
+    app.currentDrive = driveData;
+
+    const check = readAndValidateParamInputs();
+    if (check.valid) {
+      app.params.kf1d = check.nextKf;
+      app.params.ekf2d = check.nextEkf;
+      app.hasPendingParamEdits = false;
+    } else {
+      showError(check.error);
+    }
+    updateTuningStatusPills();
+
+    const { bundle, computeMs } = simulateScenario(driveData, entry, app.params, app.defaults);
     if (token !== app.loadToken) return;
 
     app.bundle = bundle;
+    app.lastComputeMs = computeMs;
     app.viewportPoints = collectViewportPoints(bundle);
     recomputeViewport();
 
@@ -327,10 +501,11 @@ async function selectScenario(scenarioId) {
     configureScrubber(bundle);
     renderScenarioMeta(bundle);
     renderMetricsTable(bundle);
+    updateComputeBadge(computeMs);
     renderFrame();
   } catch (err) {
     if (token !== app.loadToken) return;
-    showError(err?.message || "Failed to load scenario bundle.");
+    showError(err?.message || "Failed to load drive or simulate scenario.");
   } finally {
     if (token === app.loadToken) {
       dom.loadingOverlay.hidden = true;
@@ -339,7 +514,7 @@ async function selectScenario(scenarioId) {
 }
 
 function populateScenariosForRoute(routeId, preferredScenarioId = null) {
-  const route = app.index.routes.find((r) => r.route_id === routeId) || app.index.routes[0];
+  const route = app.routeById.get(routeId) || app.index.routes[0];
   if (!route) return;
 
   dom.scenarioSelect.innerHTML = "";
@@ -373,6 +548,10 @@ function pickInitialSelection(index) {
 
 function togglePlay() {
   if (!app.clock || !app.bundle) return;
+  if (!app.clock.isPlaying() && app.hasPendingParamEdits) {
+    const ok = applyParamsAndRerun({ preserveTime: true });
+    if (!ok) return;
+  }
   if (app.clock.isPlaying()) {
     app.clock.pause();
   } else {
@@ -448,6 +627,35 @@ function bindEvents() {
     renderFrame();
   });
 
+  for (const input of dom.paramInputs) {
+    input.addEventListener("input", () => {
+      app.hasPendingParamEdits = true;
+      const raw = input.value.trim();
+      const val = raw === "" ? NaN : Number(raw);
+      const valid = Number.isFinite(val) && val > 0;
+      input.classList.toggle("is-invalid", !valid);
+      if (!valid) {
+        input.setAttribute("aria-invalid", "true");
+      } else {
+        input.removeAttribute("aria-invalid");
+      }
+    });
+
+    input.addEventListener("change", () => {
+      applyParamsAndRerun({ preserveTime: true });
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyParamsAndRerun({ preserveTime: true });
+      }
+    });
+  }
+
+  dom.resetKf1dParamsBtn.addEventListener("click", () => resetFilterParams("kf1d"));
+  dom.resetEkf2dParamsBtn.addEventListener("click", () => resetFilterParams("ekf2d"));
+
   const handleChartSeek = (canvas, ev) => {
     if (!app.clock || !app.bundle) return;
     const rect = canvas.getBoundingClientRect();
@@ -473,9 +681,10 @@ function bindEvents() {
       }
       return;
     }
-    const tag = document.activeElement?.tagName;
+    const active = document.activeElement;
+    const tag = active?.tagName;
     if (tag === "SELECT" || tag === "INPUT") {
-      if (e.key === " " && tag === "INPUT") {
+      if (e.key === " " && active?.type === "range") {
         e.preventDefault();
         togglePlay();
       }
@@ -521,6 +730,18 @@ function init() {
   try {
     const index = getIndex();
     app.index = index;
+    app.defaults = index.defaults;
+    if (!app.defaults?.kf_1d || !app.defaults?.ekf_2d) {
+      throw new Error("Index defaults missing kf_1d or ekf_2d parameters.");
+    }
+
+    app.params.kf1d = clonePlain(app.defaults.kf_1d);
+    app.params.ekf2d = clonePlain(app.defaults.ekf_2d);
+    syncInputsFromParams();
+
+    for (const r of index.routes) {
+      app.routeById.set(r.route_id, r);
+    }
     for (const s of index.scenarios) {
       app.scenarioById.set(s.id, s);
     }

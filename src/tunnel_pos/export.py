@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 from pathlib import Path
@@ -35,6 +36,7 @@ _CITY_NAMES = {
 }
 
 _JS_HEADER = "window.__TUNNEL_DATA__ = window.__TUNNEL_DATA__ || { index: null, scenarios: {} };"
+_JS_HEADER_V2 = "window.__TUNNEL_DATA__ = window.__TUNNEL_DATA__ || { index: null, drives: {}, scenarios: {} };"
 
 
 def make_scenario_id(route_id: str, t0: float, dur: int) -> str:
@@ -511,9 +513,24 @@ def write_js_index(out_dir: Path, index_obj: dict[str, Any]) -> Path:
     """Write 2-line .js wrapper for index.js."""
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "index.js"
+    header = _JS_HEADER_V2 if index_obj.get("schema_version") == "2.0" else _JS_HEADER
     payload = json.dumps(index_obj, separators=(",", ":"), allow_nan=False)
     out_path.write_text(
-        f"{_JS_HEADER}\nwindow.__TUNNEL_DATA__.index = {payload};\n",
+        f"{header}\nwindow.__TUNNEL_DATA__.index = {payload};\n",
+        encoding="utf-8",
+    )
+    return out_path
+
+
+def write_js_drive(out_dir: Path, drive_obj: dict[str, Any]) -> Path:
+    """Write 2-line .js wrapper for one v2.0 live runtime drive bundle."""
+    route_id = drive_obj["route_id"]
+    drives_dir = out_dir / "drives"
+    drives_dir.mkdir(parents=True, exist_ok=True)
+    out_path = drives_dir / f"{route_id}.js"
+    payload = json.dumps(drive_obj, separators=(",", ":"), allow_nan=False)
+    out_path.write_text(
+        f"{_JS_HEADER_V2}\nwindow.__TUNNEL_DATA__.drives[{json.dumps(route_id)}] = {payload};\n",
         encoding="utf-8",
     )
     return out_path
@@ -683,14 +700,92 @@ def rebuild_index_from_scenarios_dir(out_dir: Path, cfg: dict[str, Any]) -> dict
     return index_obj
 
 
+def _check_finite_number_list(arr: Any, name: str, expected_len: int | None = None) -> None:
+    if not isinstance(arr, list):
+        raise ValueError(f"{name} must be a list")
+    if expected_len is not None and len(arr) != expected_len:
+        raise ValueError(f"Length mismatch for {name}: {len(arr)} != {expected_len}")
+    for i, v in enumerate(arr):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise ValueError(f"Non-finite or invalid number at {name}[{i}]: {v!r}")
+
+
+def validate_drive_dict(drive: dict[str, Any]) -> None:
+    """Validate a v2.0 live runtime drive dict (`schema_version == '2.0'`)."""
+    if drive.get("schema_version") != "2.0":
+        raise ValueError(f"Unexpected drive schema_version: {drive.get('schema_version')!r}")
+
+    required = ["schema_version", "route_id", "drive_id", "split", "dt_sec", "rate_hz", "n_steps", "imu_50hz", "gt_1hz"]
+    for key in required:
+        if key not in drive:
+            raise ValueError(f"Missing top-level drive key: {key!r}")
+
+    _check_all_finite(drive)
+
+    if drive.get("rate_hz") != 50:
+        raise ValueError(f"Expected rate_hz == 50, got {drive.get('rate_hz')!r}")
+    if float(drive["dt_sec"]) <= 0.0:
+        raise ValueError(f"dt_sec must be positive, got {drive['dt_sec']!r}")
+    n_steps = int(drive["n_steps"])
+    if n_steps <= 0:
+        raise ValueError(f"n_steps must be positive, got {n_steps}")
+
+    imu = drive["imu_50hz"]
+    for field in ("a_long_1d", "a_long_2d", "w_yaw_2d"):
+        _check_finite_number_list(imu.get(field), f"imu_50hz.{field}", expected_len=n_steps)
+
+    gap_indices = imu.get("imu_gap_indices")
+    if not isinstance(gap_indices, list):
+        raise ValueError("imu_50hz.imu_gap_indices must be a list")
+    prev_gap = -1
+    for i, k in enumerate(gap_indices):
+        if isinstance(k, bool) or not isinstance(k, int) or not (0 <= k < n_steps):
+            raise ValueError(f"Invalid imu_gap_indices[{i}]: {k!r}")
+        if k <= prev_gap:
+            raise ValueError(f"imu_gap_indices must be strictly increasing at index {i}")
+        prev_gap = k
+
+    gt = drive["gt_1hz"]
+    gt_keys = ("grid_idx", "t_sec", "s_m", "e_m", "n_m", "alt_m", "v_mps", "yaw_rad")
+    for key in gt_keys:
+        if key not in gt or not isinstance(gt[key], list):
+            raise ValueError(f"gt_1hz.{key} must be a list")
+
+    n_gt = len(gt["grid_idx"])
+    if n_gt < 2:
+        raise ValueError(f"gt_1hz must have at least 2 entries, got {n_gt}")
+    for key in gt_keys:
+        if len(gt[key]) != n_gt:
+            raise ValueError(f"gt_1hz.{key} length {len(gt[key])} != {n_gt}")
+
+    prev_idx = -1
+    for i, k in enumerate(gt["grid_idx"]):
+        if isinstance(k, bool) or not isinstance(k, int) or not (0 <= k < n_steps):
+            raise ValueError(f"Invalid gt_1hz.grid_idx[{i}]: {k!r}")
+        if k <= prev_idx:
+            raise ValueError(f"gt_1hz.grid_idx must be strictly increasing at index {i}")
+        prev_idx = k
+
+    for key in ("t_sec", "s_m", "e_m", "n_m", "v_mps"):
+        _check_finite_number_list(gt[key], f"gt_1hz.{key}", expected_len=n_gt)
+    if any(v < 0.0 for v in gt["v_mps"]):
+        raise ValueError("Negative v_mps in gt_1hz")
+
+    for key in ("alt_m", "yaw_rad"):
+        for i, v in enumerate(gt[key]):
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)):
+                raise ValueError(f"Invalid gt_1hz.{key}[{i}]: {v!r}")
+
+
 def validate_data_dir(data_dir: str | Path) -> list[str]:
-    """Validate `index.js` and every referenced `scenarios/*.js` bundle in `data_dir`."""
+    """Validate `index.js` and its v1.0 `scenarios/*.js` or v2.0 `drives/*.js` files."""
     data_dir = Path(data_dir)
     index_path = data_dir / "index.js"
     if not index_path.exists():
         raise FileNotFoundError(f"Missing index.js in {data_dir}")
 
     index_obj = parse_js_payload(index_path)
+    schema_ver = index_obj.get("schema_version", "1.0")
     routes = index_obj.get("routes", [])
     scenarios = index_obj.get("scenarios", [])
     if not scenarios:
@@ -701,25 +796,367 @@ def validate_data_dir(data_dir: str | Path) -> list[str]:
     if set(route_scen_ids) != set(index_scen_ids) or len(route_scen_ids) != len(index_scen_ids):
         raise ValueError("Mismatch between routes[].scenario_ids and scenarios[].id in index.js")
 
-    validated_ids: list[str] = []
-    for entry in scenarios:
-        js_rel = entry["js"]
-        js_file = data_dir / js_rel
-        if not js_file.exists():
-            raise FileNotFoundError(f"Missing scenario bundle {js_file}")
-        bundle = parse_js_payload(js_file)
-        validate_bundle_dict(bundle)
-        if bundle["scenario"]["id"] != entry["id"]:
-            raise ValueError(f"ID mismatch: {bundle['scenario']['id']} != {entry['id']}")
-        if bundle["scenario"]["duration_sec"] != entry["duration_sec"]:
-            raise ValueError(f"Duration mismatch for {entry['id']}")
-        validated_ids.append(entry["id"])
+    if schema_ver == "1.0":
+        validated_ids: list[str] = []
+        for entry in scenarios:
+            js_rel = entry["js"]
+            js_file = data_dir / js_rel
+            if not js_file.exists():
+                raise FileNotFoundError(f"Missing scenario bundle {js_file}")
+            bundle = parse_js_payload(js_file)
+            validate_bundle_dict(bundle)
+            if bundle["scenario"]["id"] != entry["id"]:
+                raise ValueError(f"ID mismatch: {bundle['scenario']['id']} != {entry['id']}")
+            if bundle["scenario"]["duration_sec"] != entry["duration_sec"]:
+                raise ValueError(f"Duration mismatch for {entry['id']}")
+            validated_ids.append(entry["id"])
+        return validated_ids
 
-    return validated_ids
+    if schema_ver == "2.0":
+        _check_all_finite(index_obj)
+        defaults = index_obj.get("defaults")
+        if not isinstance(defaults, dict) or "kf_1d" not in defaults or "ekf_2d" not in defaults:
+            raise ValueError("v2.0 index.js missing defaults.kf_1d or defaults.ekf_2d")
+
+        drives_by_route: dict[str, dict[str, Any]] = {}
+        for route in routes:
+            drive_rel = route.get("drive_js")
+            if not drive_rel:
+                raise ValueError(f"Route {route.get('route_id')!r} missing drive_js")
+            drive_file = data_dir / drive_rel
+            if not drive_file.exists():
+                raise FileNotFoundError(f"Missing drive bundle {drive_file}")
+            drive_obj = parse_js_payload(drive_file)
+            validate_drive_dict(drive_obj)
+            if drive_obj["route_id"] != route["route_id"]:
+                raise ValueError(f"Drive route_id mismatch: {drive_obj['route_id']} != {route['route_id']}")
+            if drive_obj["drive_id"] != route["drive_id"]:
+                raise ValueError(f"Drive drive_id mismatch: {drive_obj['drive_id']} != {route['drive_id']}")
+            drives_by_route[route["route_id"]] = drive_obj
+
+        validated_ids = []
+        for entry in scenarios:
+            rid = entry["route_id"]
+            if rid not in drives_by_route:
+                raise ValueError(f"Scenario {entry['id']} references unknown route_id {rid!r}")
+            n_steps = int(drives_by_route[rid]["n_steps"])
+            o_start = int(entry["o_start"])
+            o_end = int(entry["o_end"])
+            if not (0 <= o_start < o_end < n_steps):
+                raise ValueError(
+                    f"Invalid outage bounds for {entry['id']}: o_start={o_start}, o_end={o_end}, n_steps={n_steps}"
+                )
+            ds = entry.get("default_summary")
+            if not isinstance(ds, dict):
+                raise ValueError(f"Scenario {entry['id']} missing default_summary")
+            for mkey in ("kf1d_pos_rmse_m", "ekf2d_pos_rmse_m", "ekf2d_vel_rmse_mps"):
+                if mkey not in ds:
+                    raise ValueError(f"Scenario {entry['id']} default_summary missing {mkey!r}")
+            validated_ids.append(entry["id"])
+        return validated_ids
+
+    raise ValueError(f"Unsupported schema_version in index.js: {schema_ver!r}")
+
+
+def _route_polyline_from_df(df: pd.DataFrame) -> RoutePolyline:
+    gt_idx = np.flatnonzero(df["has_gt_fix"].to_numpy())
+    return RoutePolyline(
+        df["gt_s_m"].to_numpy()[gt_idx],
+        df["gt_e_m"].to_numpy()[gt_idx],
+        df["gt_n_m"].to_numpy()[gt_idx],
+    )
+
+
+def build_drive_bundle(
+    df: pd.DataFrame,
+    route_id: str,
+    drive_id: str,
+    split: str,
+    a_long_1d: np.ndarray,
+    a_long_2d: np.ndarray,
+    w_yaw_2d: np.ndarray,
+    cfg: dict[str, Any],
+) -> dict[str, Any]:
+    """Assemble v2.0 live runtime drive input bundle (50 Hz calibrated IMU + 1 Hz GT)."""
+    gt_idx = np.flatnonzero(df["has_gt_fix"].to_numpy())
+    alt_arr = df["gt_alt_m"].to_numpy(dtype=np.float64)[gt_idx]
+    yaw_arr = df["gt_yaw_rad"].to_numpy(dtype=np.float64)[gt_idx]
+    return {
+        "schema_version": "2.0",
+        "route_id": route_id,
+        "drive_id": drive_id,
+        "split": split,
+        "dt_sec": float(cfg["synchronizer"]["dt_sec"]),
+        "rate_hz": int(cfg["synchronizer"]["target_hz"]),
+        "n_steps": int(len(df)),
+        "imu_50hz": {
+            "a_long_1d": np.asarray(a_long_1d, dtype=np.float64).tolist(),
+            "a_long_2d": np.asarray(a_long_2d, dtype=np.float64).tolist(),
+            "w_yaw_2d": np.asarray(w_yaw_2d, dtype=np.float64).tolist(),
+            "imu_gap_indices": [int(k) for k in np.flatnonzero(df["imu_gap"].to_numpy())],
+        },
+        "gt_1hz": {
+            "grid_idx": [int(k) for k in gt_idx],
+            "t_sec": df["t_sec"].to_numpy(dtype=np.float64)[gt_idx].tolist(),
+            "s_m": df["gt_s_m"].to_numpy(dtype=np.float64)[gt_idx].tolist(),
+            "e_m": df["gt_e_m"].to_numpy(dtype=np.float64)[gt_idx].tolist(),
+            "n_m": df["gt_n_m"].to_numpy(dtype=np.float64)[gt_idx].tolist(),
+            "alt_m": [float(v) if math.isfinite(v) else None for v in alt_arr],
+            "v_mps": df["gt_speed_mps"].to_numpy(dtype=np.float64)[gt_idx].tolist(),
+            "yaw_rad": [float(v) if math.isfinite(v) else None for v in yaw_arr],
+        },
+    }
+
+
+def _build_v2_scenario_entry(
+    df: pd.DataFrame,
+    a_long_1d: np.ndarray,
+    a_long_2d: np.ndarray,
+    w_yaw_2d: np.ndarray,
+    kf_model: LeanKF1D,
+    ekf_model: EKF2D6State,
+    cache_1d: dict[str, Any],
+    cache_2d: dict[str, Any],
+    spec: ScenarioSpec,
+    tags: list[str],
+    cfg: dict[str, Any],
+    route_full: RoutePolyline | None = None,
+) -> dict[str, Any]:
+    dt = float(cfg["synchronizer"]["dt_sec"])
+    pre_roll_sec = int(cfg["scenario"]["pre_roll_sec"])
+    post_roll_sec = int(cfg["scenario"]["post_roll_sec"])
+    pre_steps = int(round(pre_roll_sec / dt))
+    post_steps = int(round(post_roll_sec / dt))
+
+    kf_res = run_scenario_1d(df, a_long_1d, kf_model, cache_1d, spec.o_start, spec.o_end, pre_steps, post_steps)
+    ekf_res = run_scenario_2d(
+        df, a_long_2d, w_yaw_2d, ekf_model, cache_2d, spec.o_start, spec.o_end, pre_steps, post_steps
+    )
+    poly = route_full if route_full is not None else _route_polyline_from_df(df)
+    kf1d_metrics = compute_kf1d_metrics(df, kf_res, poly, spec.o_start, spec.o_end)
+    ekf2d_metrics = compute_ekf2d_metrics(df, ekf_res, spec.o_start, spec.o_end)
+    win_props = describe_window(df, spec.o_start, spec.o_end, cfg)
+
+    route_id = spec.drive_id.split("/")[0]
+    scen_id = make_scenario_id(route_id, spec.t0, spec.dur)
+    max_grade = float(win_props["max_abs_grade_pct"])
+    return {
+        "id": scen_id,
+        "route_id": route_id,
+        "drive_id": spec.drive_id,
+        "split": spec.split,
+        "label": format_scenario_label(spec.dur, tags),
+        "t0_sec": float(spec.t0),
+        "duration_sec": int(spec.dur),
+        "o_start": int(spec.o_start),
+        "o_end": int(spec.o_end),
+        "pre_roll_sec": pre_roll_sec,
+        "post_roll_sec": post_roll_sec,
+        "tags": list(tags),
+        "properties": {
+            "length_m": float(win_props["length_m"]),
+            "mean_speed_mps": float(win_props["mean_speed_mps"]),
+            "heading_span_deg": float(win_props["heading_span_deg"]),
+            "max_abs_grade_pct": max_grade if math.isfinite(max_grade) else 0.0,
+        },
+        "default_summary": {
+            "kf1d_pos_rmse_m": float(kf1d_metrics["pos_2d_rmse_m"]),
+            "ekf2d_pos_rmse_m": float(ekf2d_metrics["pos_2d_rmse_m"]),
+            "ekf2d_vel_rmse_mps": float(ekf2d_metrics["velocity_rmse_mps"]),
+        },
+    }
+
+
+def _build_v2_index(scenarios: list[dict[str, Any]], cfg: dict[str, Any]) -> dict[str, Any]:
+    manifest_order: list[str] = []
+    for sp in cfg["scenario"]["export_splits"]:
+        for entry in cfg["data"]["split_manifest"].get(sp, []):
+            manifest_order.append(entry.split("/")[0])
+    rank = {rid: idx for idx, rid in enumerate(manifest_order)}
+
+    ordered = sorted(
+        scenarios,
+        key=lambda sc: (
+            rank.get(sc["route_id"], 999),
+            sc["route_id"],
+            int(sc["duration_sec"]),
+            float(sc["t0_sec"]),
+        ),
+    )
+
+    routes_map: dict[str, dict[str, Any]] = {}
+    for sc in ordered:
+        rid = sc["route_id"]
+        if rid not in routes_map:
+            routes_map[rid] = {
+                "route_id": rid,
+                "drive_id": sc["drive_id"],
+                "label": format_route_label(rid),
+                "split": sc["split"],
+                "drive_js": f"drives/{rid}.js",
+                "scenario_ids": [],
+            }
+        routes_map[rid]["scenario_ids"].append(sc["id"])
+
+    return {
+        "schema_version": "2.0",
+        "defaults": {
+            "dt_sec": float(cfg["synchronizer"]["dt_sec"]),
+            "rate_hz": int(cfg["synchronizer"]["target_hz"]),
+            "pre_roll_sec": int(cfg["scenario"]["pre_roll_sec"]),
+            "post_roll_sec": int(cfg["scenario"]["post_roll_sec"]),
+            "kf_1d": copy.deepcopy(cfg["kf_1d"]),
+            "ekf_2d": copy.deepcopy(cfg["ekf_2d"]),
+        },
+        "routes": list(routes_map.values()),
+        "scenarios": ordered,
+    }
+
+
+def _prepare_single_drive_and_spec(
+    cfg: dict[str, Any],
+    drive: str,
+    t0_req: float,
+    dur: int,
+) -> tuple[pd.DataFrame, str, str, str, np.ndarray, np.ndarray, np.ndarray, LeanKF1D, EKF2D6State, dict[str, Any], dict[str, Any], ScenarioSpec, list[str]]:
+    tags_map = load_tags(cfg["export"]["tags_file"])
+    phone = cfg["data"]["phone_model"]
+
+    drives = discover_drives(cfg)
+    match = next((d for d in drives if d["drive_id"] == drive or d["route_id"] == drive), None)
+    if match is not None:
+        did = match["drive_id"]
+        route_id = match["route_id"]
+        split_name = match["split"]
+        dpath = match["path"]
+    else:
+        route_id = drive.split("/")[0]
+        did = drive if "/" in drive else f"{drive}/{phone}"
+        split_name = "custom"
+        dpath = Path(cfg["data"]["root"]) / did
+
+    df, _ = load_and_sync_drive_50hz(dpath, did, cfg)
+    a1, _ = calibrate_axes_1d(df, cfg["kf_1d"]["cal_sec"], cfg["synchronizer"]["dt_sec"])
+    a2, w2, _ = calibrate_axes_2d(df, cfg["ekf_2d"]["cal_max_sec"], cfg["synchronizer"]["dt_sec"])
+
+    kf_model = _make_kf1d(cfg)
+    ekf_model = _make_ekf2d(cfg)
+    cache_1d = run_open_sky_1d(df, a1, kf_model, store_full_P=True)
+    cache_2d = run_open_sky_2d(df, a2, w2, ekf_model, store_full_P=True)
+
+    t_full = df["t_sec"].to_numpy()
+    gt_indices = np.flatnonzero(df["has_gt_fix"].to_numpy())
+    gt_times = t_full[gt_indices]
+
+    o_start = int(gt_indices[np.argmin(np.abs(gt_times - t0_req))])
+    t0 = float(t_full[o_start])
+    o_end = int(gt_indices[np.argmin(np.abs(gt_times - (t0 + dur)))])
+
+    spec = ScenarioSpec(did, split_name, int(dur), t0, o_start, o_end)
+    scen_id = make_scenario_id(route_id, t0, dur)
+    tags = tags_map.get(scen_id, ["custom"])
+    return df, route_id, did, split_name, a1, a2, w2, kf_model, ekf_model, cache_1d, cache_2d, spec, tags
+
+
+def export_live_drives(cfg: dict[str, Any], out_dir: Path | None = None) -> dict[str, Any]:
+    """Export v2.0 live runtime 50 Hz drive `.js` files + `index.js`."""
+    out_dir = Path(out_dir or cfg["export"]["out_dir"])
+    tags_map = load_tags(cfg["export"]["tags_file"])
+    drives = discover_drives(cfg)
+    export_splits = set(cfg["scenario"]["export_splits"])
+
+    synced: dict[str, pd.DataFrame] = {}
+    calib_1d: dict[str, np.ndarray] = {}
+    calib_2d: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    cache_1d: dict[str, Any] = {}
+    cache_2d: dict[str, Any] = {}
+    routes_full: dict[str, RoutePolyline] = {}
+
+    kf_model = _make_kf1d(cfg)
+    ekf_model = _make_ekf2d(cfg)
+
+    for d in drives:
+        if d["split"] not in export_splits:
+            continue
+        did = d["drive_id"]
+        df, _ = load_and_sync_drive_50hz(d["path"], did, cfg)
+        a1, _ = calibrate_axes_1d(df, cfg["kf_1d"]["cal_sec"], cfg["synchronizer"]["dt_sec"])
+        a2, w2, _ = calibrate_axes_2d(df, cfg["ekf_2d"]["cal_max_sec"], cfg["synchronizer"]["dt_sec"])
+        drive_obj = build_drive_bundle(df, d["route_id"], did, d["split"], a1, a2, w2, cfg)
+        validate_drive_dict(drive_obj)
+        write_js_drive(out_dir, drive_obj)
+
+        synced[did] = df
+        calib_1d[did] = a1
+        calib_2d[did] = (a2, w2)
+        cache_1d[did] = run_open_sky_1d(df, a1, kf_model, store_full_P=True)
+        cache_2d[did] = run_open_sky_2d(df, a2, w2, ekf_model, store_full_P=True)
+        routes_full[did] = _route_polyline_from_df(df)
+
+    specs = plan_scenarios(synced, cfg)
+    scenarios_list: list[dict[str, Any]] = []
+    for spec in specs:
+        did = spec.drive_id
+        route_id = did.split("/")[0]
+        scen_id = make_scenario_id(route_id, spec.t0, spec.dur)
+        tags = tags_map.get(scen_id, ["custom"])
+        a2, w2 = calib_2d[did]
+        scenarios_list.append(
+            _build_v2_scenario_entry(
+                synced[did],
+                calib_1d[did],
+                a2,
+                w2,
+                kf_model,
+                ekf_model,
+                cache_1d[did],
+                cache_2d[did],
+                spec,
+                tags,
+                cfg,
+                route_full=routes_full[did],
+            )
+        )
+
+    index_obj = _build_v2_index(scenarios_list, cfg)
+    write_js_index(out_dir, index_obj)
+    return index_obj
+
+
+def export_live_single_scenario(
+    cfg: dict[str, Any],
+    drive: str,
+    t0_req: float,
+    dur: int,
+    out_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Export/refresh one drive `.js` and insert/update the scenario in v2.0 `index.js`."""
+    out_dir = Path(out_dir or cfg["export"]["out_dir"])
+    df, route_id, did, split_name, a1, a2, w2, kf_model, ekf_model, cache_1d, cache_2d, spec, tags = (
+        _prepare_single_drive_and_spec(cfg, drive, t0_req, dur)
+    )
+    drive_obj = build_drive_bundle(df, route_id, did, split_name, a1, a2, w2, cfg)
+    validate_drive_dict(drive_obj)
+    write_js_drive(out_dir, drive_obj)
+
+    entry = _build_v2_scenario_entry(df, a1, a2, w2, kf_model, ekf_model, cache_1d, cache_2d, spec, tags, cfg)
+    index_path = out_dir / "index.js"
+    if index_path.exists():
+        existing = parse_js_payload(index_path)
+        if existing.get("schema_version") != "2.0":
+            raise ValueError(f"Cannot insert v2.0 scenario into schema_version={existing.get('schema_version')!r}")
+        scenarios = [s for s in existing.get("scenarios", []) if s["id"] != entry["id"]]
+        scenarios.append(entry)
+    else:
+        scenarios = [entry]
+
+    index_obj = _build_v2_index(scenarios, cfg)
+    write_js_index(out_dir, index_obj)
+    return entry
 
 
 def export_all_scenarios(cfg: dict[str, Any], out_dir: Path | None = None) -> dict[str, Any]:
-    """Run 1D KF and 6-state 2D EKF across all planned scenarios and write `.js` bundles + `index.js`."""
+    """Run 1D KF and 6-state 2D EKF across all planned scenarios and write v1.0 `.js` bundles + `index.js`."""
     out_dir = Path(out_dir or cfg["export"]["out_dir"])
     tags_map = load_tags(cfg["export"]["tags_file"])
     drives = discover_drives(cfg)
@@ -780,45 +1217,11 @@ def export_single_scenario(
     dur: int,
     out_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Export one live/custom scenario (`--drive`, `--t0`, `--duration`) and rebuild `index.js`."""
+    """Export one v1.0 live/custom scenario (`--drive`, `--t0`, `--duration`) and rebuild `index.js`."""
     out_dir = Path(out_dir or cfg["export"]["out_dir"])
-    tags_map = load_tags(cfg["export"]["tags_file"])
-    phone = cfg["data"]["phone_model"]
-
-    drives = discover_drives(cfg)
-    match = next((d for d in drives if d["drive_id"] == drive or d["route_id"] == drive), None)
-    if match is not None:
-        did = match["drive_id"]
-        route_id = match["route_id"]
-        split_name = match["split"]
-        dpath = match["path"]
-    else:
-        route_id = drive.split("/")[0]
-        did = drive if "/" in drive else f"{drive}/{phone}"
-        split_name = "custom"
-        dpath = Path(cfg["data"]["root"]) / did
-
-    df, _ = load_and_sync_drive_50hz(dpath, did, cfg)
-    a1, _ = calibrate_axes_1d(df, cfg["kf_1d"]["cal_sec"], cfg["synchronizer"]["dt_sec"])
-    a2, w2, _ = calibrate_axes_2d(df, cfg["ekf_2d"]["cal_max_sec"], cfg["synchronizer"]["dt_sec"])
-
-    kf_model = _make_kf1d(cfg)
-    ekf_model = _make_ekf2d(cfg)
-    cache_1d = run_open_sky_1d(df, a1, kf_model, store_full_P=True)
-    cache_2d = run_open_sky_2d(df, a2, w2, ekf_model, store_full_P=True)
-
-    t_full = df["t_sec"].to_numpy()
-    gt_indices = np.flatnonzero(df["has_gt_fix"].to_numpy())
-    gt_times = t_full[gt_indices]
-
-    o_start = int(gt_indices[np.argmin(np.abs(gt_times - t0_req))])
-    t0 = float(t_full[o_start])
-    o_end = int(gt_indices[np.argmin(np.abs(gt_times - (t0 + dur)))])
-
-    spec = ScenarioSpec(did, split_name, int(dur), t0, o_start, o_end)
-    scen_id = make_scenario_id(route_id, t0, dur)
-    tags = tags_map.get(scen_id, ["custom"])
-
+    df, _, _, _, a1, a2, w2, kf_model, ekf_model, cache_1d, cache_2d, spec, tags = (
+        _prepare_single_drive_and_spec(cfg, drive, t0_req, dur)
+    )
     bundle = build_scenario_bundle(df, a1, a2, w2, kf_model, ekf_model, cache_1d, cache_2d, spec, tags, cfg)
     validate_bundle_dict(bundle)
     write_js_scenario(out_dir, bundle)

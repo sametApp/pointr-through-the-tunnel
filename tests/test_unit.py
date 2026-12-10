@@ -17,6 +17,8 @@ from tunnel_pos.export import (
     parse_js_payload,
     validate_bundle_dict,
     validate_data_dir,
+    validate_drive_dict,
+    write_js_drive,
     write_js_index,
     write_js_scenario,
 )
@@ -181,20 +183,51 @@ def _make_minimal_bundle(n: int = 5) -> dict:
     }
 
 
-def test_js_roundtrip_and_validation_errors(tmp_path: Path) -> None:
+def _make_minimal_drive(n_steps: int = 10) -> dict:
+    zeros = [0.0] * n_steps
+    return {
+        "schema_version": "2.0",
+        "route_id": "SYNTH",
+        "drive_id": "SYNTH/Phone",
+        "split": "custom",
+        "dt_sec": 0.02,
+        "rate_hz": 50,
+        "n_steps": n_steps,
+        "imu_50hz": {
+            "a_long_1d": list(zeros),
+            "a_long_2d": list(zeros),
+            "w_yaw_2d": list(zeros),
+            "imu_gap_indices": [],
+        },
+        "gt_1hz": {
+            "grid_idx": [0, 5, 9],
+            "t_sec": [0.0, 0.1, 0.18],
+            "s_m": [0.0, 10.0, 18.0],
+            "e_m": [0.0, 10.0, 18.0],
+            "n_m": [0.0, 0.0, 0.0],
+            "alt_m": [10.0, None, 10.2],
+            "v_mps": [10.0, 10.0, 10.0],
+            "yaw_rad": [0.0, None, 0.0],
+        },
+    }
+
+
+def test_js_roundtrip_and_validation_errors(tmp_path: Path, default_cfg: dict) -> None:
+    # v1.0 offline bundle roundtrip & errors
+    v1_dir = tmp_path / "v1"
     bundle = _make_minimal_bundle()
     validate_bundle_dict(bundle)
 
-    js_path = write_js_scenario(tmp_path, bundle)
+    js_path = write_js_scenario(v1_dir, bundle)
     parsed = parse_js_payload(js_path)
     assert parsed == bundle
 
-    index_obj = {
+    index_v1 = {
         "routes": [{"route_id": "SYNTH", "drive_id": "SYNTH/Phone", "label": "SYNTH", "split": "custom", "scenario_ids": ["SYNTH__t0010__d002"]}],
         "scenarios": [{"id": "SYNTH__t0010__d002", "route_id": "SYNTH", "label": "2 s · Custom", "duration_sec": 2, "tags": ["custom"], "js": "scenarios/SYNTH__t0010__d002.js", "summary": {}}],
     }
-    write_js_index(tmp_path, index_obj)
-    assert validate_data_dir(tmp_path) == ["SYNTH__t0010__d002"]
+    write_js_index(v1_dir, index_v1)
+    assert validate_data_dir(v1_dir) == ["SYNTH__t0010__d002"]
 
     bad_nan = _make_minimal_bundle()
     bad_nan["gt"]["e_m"][0] = float("nan")
@@ -208,26 +241,125 @@ def test_js_roundtrip_and_validation_errors(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="inside outage"):
         validate_bundle_dict(bad_gps)
 
+    # v2.0 live drive roundtrip & errors
+    v2_dir = tmp_path / "v2"
+    drive = _make_minimal_drive(n_steps=10)
+    validate_drive_dict(drive)
+    drive_path = write_js_drive(v2_dir, drive)
+    assert parse_js_payload(drive_path) == drive
+
+    index_v2 = {
+        "schema_version": "2.0",
+        "defaults": {
+            "dt_sec": default_cfg["synchronizer"]["dt_sec"],
+            "rate_hz": default_cfg["synchronizer"]["target_hz"],
+            "pre_roll_sec": default_cfg["scenario"]["pre_roll_sec"],
+            "post_roll_sec": default_cfg["scenario"]["post_roll_sec"],
+            "kf_1d": default_cfg["kf_1d"],
+            "ekf_2d": default_cfg["ekf_2d"],
+        },
+        "routes": [{
+            "route_id": "SYNTH",
+            "drive_id": "SYNTH/Phone",
+            "label": "SYNTH",
+            "split": "custom",
+            "drive_js": "drives/SYNTH.js",
+            "scenario_ids": ["SYNTH__t0000__d001"],
+        }],
+        "scenarios": [{
+            "id": "SYNTH__t0000__d001",
+            "route_id": "SYNTH",
+            "drive_id": "SYNTH/Phone",
+            "split": "custom",
+            "label": "1 s · Custom",
+            "t0_sec": 0.0,
+            "duration_sec": 1,
+            "o_start": 2,
+            "o_end": 7,
+            "pre_roll_sec": 1,
+            "post_roll_sec": 1,
+            "tags": ["custom"],
+            "properties": {"length_m": 10.0, "mean_speed_mps": 10.0, "heading_span_deg": 0.0, "max_abs_grade_pct": 0.0},
+            "default_summary": {"kf1d_pos_rmse_m": 1.0, "ekf2d_pos_rmse_m": 1.0, "ekf2d_vel_rmse_mps": 0.1},
+        }],
+    }
+    write_js_index(v2_dir, index_v2)
+    assert validate_data_dir(v2_dir) == ["SYNTH__t0000__d001"]
+
+    bad_drive = _make_minimal_drive(n_steps=10)
+    bad_drive["imu_50hz"]["a_long_2d"][0] = float("nan")
+    with pytest.raises(ValueError, match="Non-finite"):
+        validate_drive_dict(bad_drive)
+
+    bad_grid = _make_minimal_drive(n_steps=10)
+    bad_grid["gt_1hz"]["grid_idx"] = [0, 5, 5]
+    with pytest.raises(ValueError, match="strictly increasing"):
+        validate_drive_dict(bad_grid)
+
+    bad_idx_dir = tmp_path / "v2_bad_bounds"
+    write_js_drive(bad_idx_dir, drive)
+    index_bad = dict(index_v2)
+    index_bad["scenarios"] = [dict(index_v2["scenarios"][0], o_end=10)]
+    write_js_index(bad_idx_dir, index_bad)
+    with pytest.raises(ValueError, match="Invalid outage bounds"):
+        validate_data_dir(bad_idx_dir)
+
 
 @pytest.mark.data
 def test_live_single_scenario_cli_with_set_override(tmp_path: Path) -> None:
-    out_default = tmp_path / "default"
-    out_tuned = tmp_path / "tuned"
+    # 1. Default v2.0 live drive export + --set defaults + preserving existing scenarios
+    v2_default = tmp_path / "v2_default"
+    v2_tuned = tmp_path / "v2_tuned"
 
     rc1 = cli_main([
         "export", "--drive", "2021-03-16-US-MTV-3", "--t0", "420", "--duration", "60",
-        "--out", str(out_default),
+        "--out", str(v2_default),
     ])
     rc2 = cli_main([
         "export", "--drive", "2021-03-16-US-MTV-3", "--t0", "420", "--duration", "60",
-        "--out", str(out_tuned), "--set", "ekf_2d.q_gyro=0.10",
+        "--out", str(v2_tuned), "--set", "ekf_2d.q_gyro=0.10",
     ])
     assert rc1 == 0 and rc2 == 0
-    assert validate_data_dir(out_default) == ["2021-03-16-US-MTV-3__t0420__d060"]
-    assert validate_data_dir(out_tuned) == ["2021-03-16-US-MTV-3__t0420__d060"]
+    assert validate_data_dir(v2_default) == ["2021-03-16-US-MTV-3__t0420__d060"]
+    assert validate_data_dir(v2_tuned) == ["2021-03-16-US-MTV-3__t0420__d060"]
 
-    b1 = parse_js_payload(out_default / "scenarios" / "2021-03-16-US-MTV-3__t0420__d060.js")
-    b2 = parse_js_payload(out_tuned / "scenarios" / "2021-03-16-US-MTV-3__t0420__d060.js")
+    idx1 = parse_js_payload(v2_default / "index.js")
+    idx2 = parse_js_payload(v2_tuned / "index.js")
+    assert idx1["schema_version"] == "2.0"
+    assert idx1["defaults"]["ekf_2d"]["q_gyro"] == pytest.approx(0.03)
+    assert idx2["defaults"]["ekf_2d"]["q_gyro"] == pytest.approx(0.10)
+    assert idx1["scenarios"][0]["tags"] == ["custom"]
+    assert (v2_default / "drives" / "2021-03-16-US-MTV-3.js").exists()
+
+    # Inserting a second scenario preserves the existing one
+    rc3 = cli_main([
+        "export", "--drive", "2021-03-16-US-MTV-3", "--t0", "700", "--duration", "30",
+        "--out", str(v2_default),
+    ])
+    assert rc3 == 0
+    assert validate_data_dir(v2_default) == [
+        "2021-03-16-US-MTV-3__t0700__d030",
+        "2021-03-16-US-MTV-3__t0420__d060",
+    ]
+
+    # 2. Legacy v1.0 --offline-bundles export + --set override
+    v1_default = tmp_path / "v1_default"
+    v1_tuned = tmp_path / "v1_tuned"
+
+    rc4 = cli_main([
+        "export", "--offline-bundles", "--drive", "2021-03-16-US-MTV-3", "--t0", "420", "--duration", "60",
+        "--out", str(v1_default),
+    ])
+    rc5 = cli_main([
+        "export", "--offline-bundles", "--drive", "2021-03-16-US-MTV-3", "--t0", "420", "--duration", "60",
+        "--out", str(v1_tuned), "--set", "ekf_2d.q_gyro=0.10",
+    ])
+    assert rc4 == 0 and rc5 == 0
+    assert validate_data_dir(v1_default) == ["2021-03-16-US-MTV-3__t0420__d060"]
+    assert validate_data_dir(v1_tuned) == ["2021-03-16-US-MTV-3__t0420__d060"]
+
+    b1 = parse_js_payload(v1_default / "scenarios" / "2021-03-16-US-MTV-3__t0420__d060.js")
+    b2 = parse_js_payload(v1_tuned / "scenarios" / "2021-03-16-US-MTV-3__t0420__d060.js")
     assert b1["scenario"]["tags"] == ["custom"]
     # Higher q_gyro must increase predicted position uncertainty sigma_pos_m inside the outage
     assert max(b2["estimators"]["ekf2d"]["sigma_pos_m"]) > max(b1["estimators"]["ekf2d"]["sigma_pos_m"])

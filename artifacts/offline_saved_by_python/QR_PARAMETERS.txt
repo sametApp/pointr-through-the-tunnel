@@ -1,0 +1,45 @@
+PointR Through the Tunnel — Offline Golden Reference (v1.0) Q/R & Scenario Parameters
+====================================================================================
+
+Overview
+--------
+- Scope: 49 validation + test scenarios (SamsungGalaxyS20Ultra, GSDC 2022)
+- Rate: 50 Hz (dt_sec = 0.02 s), unrounded Python-computed golden reference outputs
+- Format: schema_version "1.0" (index.js + scenarios/<id>.js)
+
+1D Linear KF ([s, v, b_a])
+--------------------------
+- q_accel = 1.5 m/s^2
+- q_bias = 0.002 m/s^2/sqrt(s)
+- r_pos_std_m = 3.0 m
+- r_vel_std_mps = 0.4 m/s
+- p0_diag = [25.0, 4.0, 0.25]
+- imu_gap_cov_scale = 10.0
+- cal_sec = 45.0 s
+- dt_sec = 0.02 s
+
+6-State 2D EKF ([E, N, v, psi, b_a, b_g])
+----------------------------------------
+- q_accel = 1.5 m/s^2
+- q_gyro = 0.03 rad/s
+- q_ba = 0.002 m/s^2/sqrt(s)
+- q_bg = 0.00008 rad/s/sqrt(s)
+- r_pos_std_m = 3.0 m
+- r_vel_std_mps = 0.4 m/s
+- r_yaw_std_deg = 5.0 deg
+- yaw_update_min_speed_mps = 2.0 m/s
+- p0_diag = [25.0, 25.0, 4.0, 0.25, 0.25, 0.0004]
+- imu_gap_cov_scale = 10.0
+- cal_max_sec = 120.0 s
+- dt_sec = 0.02 s
+
+Corridor & Window Rules
+-----------------------
+- min_speed_mps = 2.0
+- max_yaw_rate_dps = 6.0
+- turn_buffer_sec = 15.0
+- max_heading_span_deg = 100.0
+- min_warmup_sec = 90.0
+- pre_roll_sec = 45
+- post_roll_sec = 30
+- outage_durations_sec = [30, 60, 120, 300]

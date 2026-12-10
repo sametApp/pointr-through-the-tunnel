@@ -22,14 +22,21 @@ No build step, package manager, or internet connection is required to run the si
    ```
    Then open `http://localhost:8000` in any modern browser.
 
-All 49 full-precision `50 Hz` scenario bundles are pre-exported in [`simulator/data/`](simulator/data/) (`index.js` + 49 scenario `.js` files, `130.97 MB` total, max single file `6.09 MB`).
+All 49 scenarios run live in-browser from the **v2.0** drive-input dataset in [`simulator/data/`](simulator/data/) (`index.js` + 5 `drives/<route_id>.js` files, `24,989,562 bytes` / `~23.83 MiB` total). Separately, [`artifacts/offline_saved_by_python/`](artifacts/offline_saved_by_python/) archives the 49 Python-computed `50 Hz` unrounded v1.0 golden bundles (`index.js` + `scenarios/*.js`) and [`QR_PARAMETERS.txt`](artifacts/offline_saved_by_python/QR_PARAMETERS.txt) (`137,334,823 bytes` / `~131.0 MiB` across 51 files) as a verifiable reference baseline.
+
+### Live In-Browser `Q` & `R` Tuning (No Terminal Needed)
+
+- Two separate sidebar parameter cards — **`1D KF Parameters (Q & R)`** (`q_accel`, `q_bias`, `r_pos_std_m`, `r_vel_std_mps`) and **`2D EKF Parameters (Q & R)`** (`q_accel`, `q_gyro`, `q_ba`, `q_bg`, `r_pos_std_m`, `r_vel_std_mps`, `r_yaw_std_deg`) — initialize to the offline Python defaults (`index.defaults.kf_1d`, `index.defaults.ekf_2d`).
+- Editing any field (pressing `Enter` / blurring, or clicking `Play`) re-runs `LeanKF1D` and `EKF2D6State` live in JavaScript (`simulator/js/filters.js`, 64-bit `Float64Array`, open-sky cached per `(route_id, params)`) and updates the trajectory, `3σ` halos, error/sensor charts, exit callout timing, metrics table, and the HUD compute badge (`Live JS · X.X ms`).
+- Each card has a **`Reset Values`** button (`resetKf1dParamsBtn`, `resetEkf2dParamsBtn`) at the top to restore the exact offline Python defaults for that filter.
 
 ---
 
 ## Architecture & Directory Layout
 
 - **Python Engine (`src/tunnel_pos/`):** 7 flat Python modules (`__init__.py`, `io_sync.py`, `calibration.py`, `kf1d.py`, `ekf2d.py`, `corridors.py`, `export.py`, `__main__.py`) using only `numpy` and `pandas`.
-- **Visual Simulator (`simulator/js/`):** 5 flat Vanilla JS ES modules (`loader.js`, `playback.js`, `map.js`, `charts.js`, `main.js`) rendering a fixed-camera Canvas2D blueprint map, true-scale `3σ` uncertainty halos, `50 Hz` phone sensor telemetry (`a_long`, `w_yaw`, `1 Hz` GPS lock/denied), and in-tunnel exit callout timing.
+- **Visual Simulator (`simulator/js/`):** **6 flat Vanilla JS ES modules** (`loader.js`, `filters.js`, `playback.js`, `map.js`, `charts.js`, `main.js`) loading v2.0 `drives/<route_id>.js` via `<script>` injection, executing `LeanKF1D` and `EKF2D6State` live in-browser, and rendering a fixed-camera Canvas2D blueprint map, true-scale `3σ` uncertainty halos, `50 Hz` phone sensor telemetry (`a_long`, `w_yaw`, `1 Hz` GPS lock/denied), editable `Q`/`R` tuning cards, and in-tunnel exit callout timing.
+- **Archived Python Golden Reference (`artifacts/offline_saved_by_python/`):** 49 Python-computed `50 Hz` unrounded v1.0 bundles (`index.js` + `scenarios/*.js`) plus `QR_PARAMETERS.txt`, cross-checked against live JS across all 49 scenarios (`maxTrajDiff = 1.099e-9`, `maxMetricDiff = 2.971e-10`, `maxCalloutDiff = 2.373e-12`).
 
 ```text
 pointr-through-the-tunnel/
@@ -44,14 +51,18 @@ pointr-through-the-tunnel/
 │   ├── kf1d.py                      # LeanKF1D ([s, v, b_a]) + open-sky / scenario runners
 │   ├── ekf2d.py                     # EKF2D6State ([E, N, v, psi, b_a, b_g]) + Jacobian & Q_k
 │   ├── corridors.py                 # Common corridor selection & RoutePolyline 1D->2D lift
-│   ├── export.py                    # Metrics, exit callout timing, validation, 50 Hz .js bundles
-│   └── __main__.py                  # CLI: export (--drive/--t0/--duration/--set), parity, validate
+│   ├── export.py                    # Metrics, exit callout timing, validation, v2.0 drive & v1.0 .js bundles
+│   └── __main__.py                  # CLI: export (--drive/--t0/--duration/--set/--offline-bundles), parity, validate
 ├── simulator/
 │   ├── index.html                   # Offline blueprint Canvas2D simulator (file:// or http://)
 │   ├── css/theme.css                # Light paper-blue blueprint theme + Okabe-Ito palette
-│   ├── js/{loader,playback,map,charts,main}.js
-│   ├── data/{index.js, scenarios/*.js}
-│   └── tests/playback.test.mjs      # Node built-in test runner for playback/viewport math
+│   ├── js/{loader,filters,playback,map,charts,main}.js
+│   ├── data/{index.js, drives/*.js} # v2.0 live drive-input dataset (6 files, ~23.83 MiB)
+│   └── tests/
+│       ├── playback.test.mjs        # Node test runner for playback/viewport/loader pure helpers
+│       └── filters.parity.test.mjs  # 49/49 JS vs Python golden reference parity & Q/R tuning tests
+├── artifacts/
+│   └── offline_saved_by_python/     # Archived Python golden reference (51 files, ~131.0 MiB) + QR_PARAMETERS.txt
 ├── tests/                           # Pytest unit, data, and Kaggle parity test suite
 ├── docs/                            # Case study PDF, requirements, architecture, decisions, write-up
 ├── kaggle/                          # Read-only reference notebooks & parity CSVs
@@ -78,23 +89,30 @@ pip install --no-build-isolation --no-deps -e .
 |---|---|---|
 | Python unit, data & parity tests | `pytest -q` | `14 passed` |
 | Kaggle reference parity (`P1`–`P7`) | `python -m tunnel_pos parity` | `All P1-P7 parity checks PASSED.` |
-| Exported bundle integrity check | `python -m tunnel_pos validate simulator/data` | `Validated 49 scenarios in simulator/data: ALL OK.` |
-| Simulator JS unit tests | `node --test simulator/tests/playback.test.mjs` | `6/6 passed` |
+| Exported v2.0 live drive integrity | `python -m tunnel_pos validate simulator/data` | `Validated 49 scenarios in simulator/data: ALL OK.` |
+| Archived v1.0 Python golden integrity | `python -m tunnel_pos validate artifacts/offline_saved_by_python` | `Validated 49 scenarios in artifacts/offline_saved_by_python: ALL OK.` |
+| Simulator JS unit & 49/49 parity tests | `node --test simulator/tests/playback.test.mjs simulator/tests/filters.parity.test.mjs` | `10/10 passed` (`maxTrajDiff = 1.099e-9`, `maxMetricDiff = 2.971e-10`, `maxCalloutDiff = 2.373e-12`) |
 
-### Regenerating All 49 Bundles
+### Regenerating Live Drive Inputs & Archived Python Golden Bundles
 
 ```bash
+# Default: export v2.0 live drive inputs (index.js + 5 drives/*.js) into simulator/data/
 python -m tunnel_pos export
 python -m tunnel_pos validate simulator/data
+
+# On demand: regenerate the 49 v1.0 Python-computed offline golden bundles
+python -m tunnel_pos export --offline-bundles --out artifacts/offline_saved_by_python
+python -m tunnel_pos validate artifacts/offline_saved_by_python
 ```
 
-### Live Interview CLI (Custom Scenario / Parameter Overrides)
+### Live Interview Workflow (In-Browser Tuning + Optional CLI Cuts)
 
-During a live walkthrough, any drive slice, outage duration, or filter parameter (`configs/default_config.json`) can be re-exported in seconds and reloaded in the browser (`F5`):
+- **Parameter changes (`Q` & `R`):** Adjust any `1D KF` or `2D EKF` parameter directly in the simulator sidebar and press `Enter` or click `Play` — no terminal required (`Reset Values` restores offline Python defaults).
+- **Custom scenario (`t0` / duration):** During a live walkthrough, any new drive slice or outage duration can be added to `simulator/data/` in seconds and reloaded in the browser (`F5`):
 
 ```bash
-# Export a custom 90 s tunnel at t0 = 420 s with modified gyro process noise and GPS pos std
-python -m tunnel_pos export --drive 2021-03-16-US-MTV-3 --t0 420 --duration 90 --set ekf_2d.q_gyro=0.10 --set ekf_2d.r_pos_std_m=5.0
+# Export a custom 90 s tunnel at t0 = 420 s into v2.0 simulator/data/
+python -m tunnel_pos export --drive 2021-03-16-US-MTV-3 --t0 420 --duration 90
 ```
 
 ---
@@ -131,5 +149,5 @@ AI coding agents were used throughout this project for requirements decompositio
 1. **Rejected Over-Engineered GRU (`Δv`) Pipeline:** An earlier AI-assisted proposal (`kaggle/KAGGLE_WORKFLOW.md`, now marked `SUPERSEDED`) introduced PyTorch GRU training, pickle-free `.pt` weights, and `artifacts/` orchestration. The engineer overruled this in favor of a focused, transparent two-filter physics ablation (`LeanKF1D` vs. `EKF2D6State`) matching the two reference Kaggle notebooks (`DD-04`).
 2. **Rejected Artificial GPS Noise & Fake Visual Recovery Blending:** AI proposals included adding synthetic GPS noise and a JS-side post-tunnel visual blending layer (`blend.js`) to smooth exit jumps. The engineer explicitly rejected both (`DD-06`) so the simulator stays strictly faithful to the clean `1 Hz` GT-as-GPS reference experiments and exposes true Kalman exit snap behavior honestly.
 3. **Moved Scenario Classification Out of Engine Code:** Rather than letting AI hardcode geometry/grade heuristics inside `src/tunnel_pos/`, the engineer enforced an externally curated lookup table ([`configs/scenario_tags.json`](configs/scenario_tags.json), `DD-08`) audited directly against the 49 corridors.
-4. **Rejected `10 Hz` Downsampling & Rounding Compression:** To shrink `simulator/data/`, AI suggested downsampling exports to `10 Hz` and rounding arrays. The engineer overruled this (`DD-07`) to preserve **full-precision `50 Hz` bundles** (`130.97 MB`) as verifiable numerical evidence, removing duplicate `.json` copies instead.
-5. **Stripped Boilerplate & UI Bloat:** Removed `Protocol`/adapter indirection in Python, synthetic fixture generators, and multi-language i18n layers in favor of 7 flat Python modules, 5 Vanilla JS ES modules, and a single-language English simulator UI (`DD-09`).
+4. **Rejected `10 Hz` Downsampling & Evolved to Dual-Mode Live JS + Archived Python Reference:** To shrink `simulator/data/`, AI initially suggested downsampling exports to `10 Hz` and rounding arrays. The engineer first overruled this to preserve full-precision `50 Hz` outputs (`DD-07`), and subsequently directed evolving the simulator from precomputed playback to **live in-browser JS KF/EKF execution** (`simulator/js/filters.js`) with **editable `1D KF` / `2D EKF` `Q` & `R` cards and per-filter `Reset Values` buttons** (`DD-10`). This reduced `simulator/data/` to compact v2.0 drive inputs (`24,989,562 bytes` / `~23.83 MiB`) while preserving all 49 full-precision Python-computed `50 Hz` golden bundles and `QR_PARAMETERS.txt` in [`artifacts/offline_saved_by_python/`](artifacts/offline_saved_by_python/) (`137,334,823 bytes` / `~131.0 MiB`) with automated 49/49 JS↔Python parity verification.
+5. **Stripped Boilerplate & UI Bloat:** Removed `Protocol`/adapter indirection in Python, synthetic fixture generators, and multi-language i18n layers in favor of 7 flat Python modules, 6 Vanilla JS ES modules, and a single-language English simulator UI (`DD-09`).

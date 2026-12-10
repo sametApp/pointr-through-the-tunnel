@@ -24,32 +24,35 @@
 | **P6** | Koridorlar + 49 seçilen `(drive, dur, t0)` | EKF `04_*` + `05_*` | val + test | 0.06 s + **küme eşit** |
 | **P7** | EKF replay metrikleri (49 senaryo) | EKF `05_2d_ekf_replay_metrics.csv` | 49 senaryo | rtol 1e-3 / CSV yuvarlama |
 
-### Faz 3 — Metrikler, `callout`, 50 Hz `.js` Export ve CLI
+### Faz 3 — Metrikler, `callout`, Çift Modlu 50 Hz `.js` Export ve CLI
 - **Kapsam:** `export.py` + `__main__.py`.
-- **İşler:** 49 senaryonun tamamında 1D KF + 2D EKF replay; `callout` zamanlama hatası; 1D lift; **50 Hz tam hassasiyetli** (yuvarlama yok) `.js` bundle + `index.js` üretimi; `python -m tunnel_pos export` (canlı mülakat için `--drive/--t0/--duration/--set`), `parity`, `validate`.
-- **Doğrulama:** `python -m tunnel_pos parity` çıkış kodu `0`; `validate` tüm 49 bundle'da geçer; NaN/Inf yok; tünel içi GPS fix yok.
+- **İşler:** 49 senaryonun tamamında 1D KF + 2D EKF replay; `callout` zamanlama hatası; 1D lift; varsayılan **v2.0** canlı sürüş-girdi export'u (`simulator/data/{index.js, drives/*.js}`, `24,989,562 bytes` / `~23.83 MiB`) ve `--offline-bundles` ile **v1.0** tam 50 Hz (yuvarlama yok) altın referans arşivi (`artifacts/offline_saved_by_python/{index.js, scenarios/*.js, QR_PARAMETERS.txt}`, `137,334,823 bytes` / `~131.0 MiB`); `python -m tunnel_pos export` (`--drive/--t0/--duration/--set/--offline-bundles`), `parity`, `validate`.
+- **Doğrulama:** `python -m tunnel_pos parity` çıkış kodu `0` (`P1`–`P7`); `python -m tunnel_pos validate simulator/data` ve `python -m tunnel_pos validate artifacts/offline_saved_by_python` 49 senaryoda `ALL OK` verir; NaN/Inf yok; tünel içi GPS fix yok.
 
-### Faz 4 — Statik Simülatör (`simulator/`)
-- **Kapsam:** `index.html`, `css/theme.css`, `js/{loader,playback,map,charts,main}.js`, `simulator/tests/*.test.mjs`.
-- **Özellikler:** Blueprint harita, Route/Tunnel dropdown (49 senaryo), sarı fade tünel + portallar + `EXIT CALLOUT`, sabit siyah GT noktası (en üstte), `1D KF` / `EKF` / `Both` + büyüyen `3σ` haleleri, hız (`×0.5…×10`) + scrubber, durum rozeti, **Hata/3σ grafiği**, **Telefon Sensör Telemetri grafiği** (`a_long`, `w_yaw`, GPS), etiket chip'leri, metrik tablosu ve *About* modalı.
-- **Doğrulama:** `node --test simulator/tests` yeşil; `file://` ile çift tıkta açılır, DevTools Network'te sıfır dış istek, 1080p'de akıcı oynatma, 300 s senaryosunda kırpma + sayısal `r` çalışır.
+### Faz 4 — Canlı Tarayıcı İçi Statik Simülatör (`simulator/`)
+- **Kapsam:** `index.html`, `css/theme.css`, **6 JS modülü** `js/{loader,filters,playback,map,charts,main}.js`, `simulator/tests/{playback,filters.parity}.test.mjs`.
+- **Özellikler:** `loader.js` ile v2.0 `drives/<route_id>.js` yükleme + `filters.js` içinde canlı 64-bit `Float64Array` `LeanKF1D` & `EKF2D6State` çalıştırma (`(route_id, params)` open-sky önbelleği), `1D KF Parameters (Q & R)` ve `2D EKF Parameters (Q & R)` canlı ayar kartları + per-filter **`Reset Values`** düğmeleri (`resetKf1dParamsBtn`, `resetEkf2dParamsBtn`), `Live JS · X.X ms` rozeti, Blueprint harita, Route/Tunnel dropdown (49 senaryo), sarı fade tünel + portallar + `EXIT CALLOUT`, sabit siyah GT noktası (en üstte), `1D KF` / `EKF` / `Both` + büyüyen `3σ` haleleri, hız (`×0.5…×10`) + scrubber, durum rozeti, **Hata/3σ grafiği**, **Telefon Sensör Telemetri grafiği** (`a_long`, `w_yaw`, GPS), etiket chip'leri, metrik tablosu ve *About* modalı.
+- **Doğrulama:** `node --test simulator/tests/playback.test.mjs simulator/tests/filters.parity.test.mjs` (`10/10 passed`, 49/49 JS↔Python parity `maxTrajDiff = 1.099e-9`, `maxMetricDiff = 2.971e-10`, `maxCalloutDiff = 2.373e-12`); `file://` ile çift tıkta açılır, DevTools Network'te sıfır dış istek, 1080p'de akıcı oynatma, 300 s senaryosunda kırpma + sayısal `r` çalışır.
 
 ### Faz 5 — Write-up, README, Lisans ve Final Teslim
 - **Kapsam:**
-  - `docs/WRITEUP.md`: Yaklaşım (1D KF ↔ EKF ablasyonu), varsayımlar (`500 m–5 km`: 44/49 + 5 sınır, GT-as-GPS, sabit tutucu), simülasyon, sonuçlar, sınırlamalar ve sonraki adımlar.
-  - `README.md`: Kurulum, simülatörü açma, CLI komutları, `AI Usage Disclosure`, ekran görüntüleri (`docs/img/`).
+  - `docs/WRITEUP.md`: Yaklaşım (1D KF ↔ EKF ablasyonu), varsayımlar (`500 m–5 km`: 44/49 + 5 sınır, GT-as-GPS, sabit tutucu), canlı JS simülasyonu + `Q`/`R` ayarı, sonuçlar, JS↔Python parity, sınırlamalar ve sonraki adımlar.
+  - `README.md`: Kurulum, simülatörü açma, canlı `Q`/`R` ayarı, CLI komutları, doğrulama tablosu, `AI Usage Disclosure`.
   - `kaggle/KAGGLE_WORKFLOW.md` en üstüne `SUPERSEDED` notu eklenir.
-  - **Lisans kontrolü (R-07):** GSDC/Kaggle yeniden dağıtım kuralları kontrol edilir; gerekirse `data/` git'ten çıkarma önerisi kullanıcıya sunulur.
-  - `simulator/data/` dahil tüm proje git'e commit'lenir ve temiz klonda test edilir.
+  - **Lisans kontrolü (R-07):** GSDC/Kaggle yeniden dağıtım kuralları `README.md` içinde belgelenir.
+  - `simulator/data/` ve `artifacts/offline_saved_by_python/` dahil tüm proje doğrulanıp commit'lenir.
 
 ---
 
 ## 2. Canlı Mülakat Playbook'u (PDF: *"ask for new scenarios and parameter changes live"*)
 
-45–60 dakikalık görüşmede yeni bir senaryo veya parametre değişikliği istendiğinde:
-- **Yeni senaryo / süre:** `python -m tunnel_pos export --drive 2021-03-16-US-MTV-3 --t0 420 --duration 90`
-- **Parametre değiştirme:** `python -m tunnel_pos export --drive 2021-03-16-US-MTV-3 --t0 420 --duration 90 --set ekf_2d.q_gyro=0.10 --set ekf_2d.r_pos_std_m=5.0`
-- Ardından tarayıcıda `F5` ile yenilenir (~3–5 s içinde güncellenmiş senaryo ve grafikler görünür).
+45–60 dakikalık görüşmede canlı değişiklik istendiğinde:
+- **Canlı `Q` / `R` parametre ayarları (terminal gerektirmez):** Yan paneldeki **`1D KF Parameters (Q & R)`** (`q_accel`, `q_bias`, `r_pos_std_m`, `r_vel_std_mps`) ve **`2D EKF Parameters (Q & R)`** (`q_accel`, `q_gyro`, `q_ba`, `q_bg`, `r_pos_std_m`, `r_vel_std_mps`, `r_yaw_std_deg`) kutucuklarından herhangi biri doğrudan tarayıcıda düzenlenir; `Enter` / alan dışı tıklama veya `Play` anında filtreler milisaniyeler içinde (`Live JS · X.X ms`) yeniden çalışıp harita, `3σ` haleleri, callout zamanlaması ve metrik tablosunu günceller. Her kartın üstündeki **`Reset Values`** düğmesi (`resetKf1dParamsBtn` / `resetEkf2dParamsBtn`) Python altın referans varsayılanlarına anında geri döner.
+- **Keyfi yeni senaryo / `t0` / süre kesiti:** Mevcut 49 senaryo dışından yeni bir tünel kesiti istendiğinde CLI ile v2.0 export çalıştırılıp tarayıcıda `F5` ile yenilenir:
+  ```bash
+  python -m tunnel_pos export --drive 2021-03-16-US-MTV-3 --t0 420 --duration 90
+  ```
+- *(İsteğe bağlı CLI override:)* Aynı komut `--set ekf_2d.q_gyro=0.10 --set ekf_2d.r_pos_std_m=5.0` ile varsayılanları da güncelleyebilir; ancak canlı mülakat akışında `Q`/`R` keşfi doğrudan tarayıcı içinden yapılır.
 
 ---
 

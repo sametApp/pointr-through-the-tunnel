@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Through the Tunnel — Positioning Simulator</title>
   <link rel="stylesheet" href="css/theme.css" />
 </head>
+
 <body>
   <div class="app-shell">
     <header class="top-bar">
@@ -31,7 +33,8 @@
           <button type="button" class="mode-btn is-active" data-mode="both" aria-pressed="true">Both</button>
         </div>
 
-        <button type="button" id="aboutBtn" class="icon-btn" aria-haspopup="dialog" aria-controls="aboutModal" title="About &amp; Limitations">
+        <button type="button" id="aboutBtn" class="icon-btn" aria-haspopup="dialog" aria-controls="aboutModal"
+          title="About &amp; Limitations">
           <span aria-hidden="true">ⓘ</span> About
         </button>
       </div>
@@ -55,7 +58,7 @@
           <span class="legend-item"><span class="sym sym-halo" aria-hidden="true">○</span> 3σ uncertainty</span>
         </div>
 
-        <div id="loadingOverlay" class="loading-overlay" hidden>Loading scenario…</div>
+        <div id="loadingOverlay" class="loading-overlay" hidden>Loading drive…</div>
       </section>
 
       <aside class="sidebar" aria-label="Telemetry &amp; Metrics">
@@ -88,7 +91,11 @@
         <section class="card">
           <div class="card-head">
             <h2 class="card-title">Live HUD &amp; Exit Callout</h2>
-            <span id="livePhaseLabel" class="phase-pill">PRE-ROLL</span>
+            <div class="head-badges">
+              <span id="liveComputeBadge" class="compute-pill mono"
+                title="Live in-browser JavaScript KF/EKF execution time">Live JS · — ms</span>
+              <span id="livePhaseLabel" class="phase-pill">PRE-ROLL</span>
+            </div>
           </div>
 
           <div class="hud-grid">
@@ -118,7 +125,8 @@
         <section class="card chart-card">
           <div class="card-head">
             <h2 class="card-title">Position Error &amp; 3σ Bound (m)</h2>
-            <span class="chart-legend"><span class="line-solid">—</span> err <span class="line-dash">- -</span> 3σ</span>
+            <span class="chart-legend"><span class="line-solid">—</span> err <span class="line-dash">- -</span>
+              3σ</span>
           </div>
           <canvas id="errorChart" class="chart-canvas" aria-label="Position error and 3-sigma bound chart"></canvas>
         </section>
@@ -128,7 +136,8 @@
             <h2 class="card-title">50 Hz Phone Sensors &amp; GPS</h2>
             <span class="chart-legend"><span class="swatch-gps"></span> 1 Hz GPS</span>
           </div>
-          <canvas id="sensorsChart" class="chart-canvas" aria-label="50 Hz phone accelerometer, gyroscope, and GPS chart"></canvas>
+          <canvas id="sensorsChart" class="chart-canvas"
+            aria-label="50 Hz phone accelerometer, gyroscope, and GPS chart"></canvas>
         </section>
 
         <section class="card">
@@ -147,7 +156,97 @@
               <tbody id="metricsBody"></tbody>
             </table>
           </div>
-          <p class="table-footnote">1D KF is map-constrained (cross-track ≈ 0). 3σ coverage uses native 1D along-track for 1D KF and 2D Mahalanobis distance for EKF 2D.</p>
+          <p class="table-footnote">1D KF is map-constrained (cross-track ≈ 0). 3σ coverage uses native 1D along-track
+            for 1D KF and 2D Mahalanobis distance for EKF 2D.</p>
+        </section>
+
+        <section class="card tuning-card" aria-label="1D KF Q and R Tuning">
+          <div class="card-head">
+            <h2 class="card-title"><span class="dot-kf">◆</span> 1D KF Parameters (Q &amp; R)</h2>
+            <div class="head-badges">
+              <span id="kf1dStatusPill" class="status-pill">Default</span>
+              <button type="button" id="resetKf1dParamsBtn" class="reset-params-btn"
+                title="Restore 1D KF Q and R to offline Python defaults">Reset Values</button>
+            </div>
+          </div>
+          <div class="param-section-label">Process Noise (Q)</div>
+          <div class="param-grid">
+            <label class="param-field">
+              <span class="param-label">q_accel <span class="param-unit">(m/s²)</span></span>
+              <input id="kf1d_q_accel" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="kf1d" data-key="q_accel" />
+            </label>
+            <label class="param-field">
+              <span class="param-label">q_bias <span class="param-unit">(m/s²/√s)</span></span>
+              <input id="kf1d_q_bias" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="kf1d" data-key="q_bias" />
+            </label>
+          </div>
+          <div class="param-section-label">Measurement Noise (R)</div>
+          <div class="param-grid">
+            <label class="param-field">
+              <span class="param-label">r_pos_std_m <span class="param-unit">(m)</span></span>
+              <input id="kf1d_r_pos_std_m" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="kf1d" data-key="r_pos_std_m" />
+            </label>
+            <label class="param-field">
+              <span class="param-label">r_vel_std_mps <span class="param-unit">(m/s)</span></span>
+              <input id="kf1d_r_vel_std_mps" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="kf1d" data-key="r_vel_std_mps" />
+            </label>
+          </div>
+        </section>
+
+        <section class="card tuning-card" aria-label="2D EKF Q and R Tuning">
+          <div class="card-head">
+            <h2 class="card-title"><span class="dot-ekf">■</span> 2D EKF Parameters (Q &amp; R)</h2>
+            <div class="head-badges">
+              <span id="ekf2dStatusPill" class="status-pill">Default</span>
+              <button type="button" id="resetEkf2dParamsBtn" class="reset-params-btn"
+                title="Restore 2D EKF Q and R to offline Python defaults">Reset Values</button>
+            </div>
+          </div>
+          <div class="param-section-label">Process Noise (Q)</div>
+          <div class="param-grid">
+            <label class="param-field">
+              <span class="param-label">q_accel <span class="param-unit">(m/s²)</span></span>
+              <input id="ekf2d_q_accel" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="ekf2d" data-key="q_accel" />
+            </label>
+            <label class="param-field">
+              <span class="param-label">q_gyro <span class="param-unit">(rad/s)</span></span>
+              <input id="ekf2d_q_gyro" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="ekf2d" data-key="q_gyro" />
+            </label>
+            <label class="param-field">
+              <span class="param-label">q_ba <span class="param-unit">(m/s²/√s)</span></span>
+              <input id="ekf2d_q_ba" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="ekf2d" data-key="q_ba" />
+            </label>
+            <label class="param-field">
+              <span class="param-label">q_bg <span class="param-unit">(rad/s/√s)</span></span>
+              <input id="ekf2d_q_bg" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="ekf2d" data-key="q_bg" />
+            </label>
+          </div>
+          <div class="param-section-label">Measurement Noise (R)</div>
+          <div class="param-grid">
+            <label class="param-field">
+              <span class="param-label">r_pos_std_m <span class="param-unit">(m)</span></span>
+              <input id="ekf2d_r_pos_std_m" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="ekf2d" data-key="r_pos_std_m" />
+            </label>
+            <label class="param-field">
+              <span class="param-label">r_vel_std_mps <span class="param-unit">(m/s)</span></span>
+              <input id="ekf2d_r_vel_std_mps" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="ekf2d" data-key="r_vel_std_mps" />
+            </label>
+            <label class="param-field">
+              <span class="param-label">r_yaw_std_deg <span class="param-unit">(deg)</span></span>
+              <input id="ekf2d_r_yaw_std_deg" class="param-input mono" type="number" step="any" min="1e-9"
+                data-filter="ekf2d" data-key="r_yaw_std_deg" />
+            </label>
+          </div>
         </section>
       </aside>
     </main>
@@ -155,7 +254,8 @@
     <footer class="playback-bar" aria-label="Playback Controls">
       <div class="transport">
         <button type="button" id="resetBtn" class="ctrl-btn" title="Reset (R)" aria-label="Reset playback">⏮</button>
-        <button type="button" id="playPauseBtn" class="ctrl-btn ctrl-primary" title="Play / Pause (Space)" aria-label="Play or pause">▶</button>
+        <button type="button" id="playPauseBtn" class="ctrl-btn ctrl-primary" title="Play / Pause (Space)"
+          aria-label="Play or pause">▶</button>
       </div>
 
       <div class="speed-group" role="group" aria-label="Playback Speed">
@@ -167,7 +267,8 @@
       </div>
 
       <div class="scrubber-wrap">
-        <input id="timeSlider" class="time-slider" type="range" min="-45" max="60" step="0.02" value="-45" aria-label="Scenario timeline scrubber" />
+        <input id="timeSlider" class="time-slider" type="range" min="-45" max="60" step="0.02" value="-45"
+          aria-label="Scenario timeline scrubber" />
       </div>
 
       <div id="timeReadout" class="time-readout mono">t = -45.0 s / +60.0 s</div>
@@ -181,28 +282,46 @@
         <button type="button" id="closeAboutBtn" class="icon-btn" aria-label="Close modal">✕</button>
       </div>
       <div class="modal-content">
-        <h3>Approach: 1D Linear KF vs 6-State 2D EKF</h3>
+        <h3>Live In-Browser KF / EKF Execution</h3>
         <p>
-          This offline simulator compares two dead-reckoning estimators during synthetic GPS outages using 50 Hz Samsung Galaxy S20 Ultra IMU telemetry (<code>UncalAccel</code> + <code>UncalGyro</code>, no magnetometer):
+          Both dead-reckoning filters execute live in-browser in JavaScript directly from exported 50 Hz calibrated
+          Samsung Galaxy S20 Ultra IMU telemetry (<code>UncalAccel</code> + <code>UncalGyro</code>, no magnetometer) and
+          1 Hz Ground Truth fixes (no external server or build step). You can edit any process noise (<code>Q</code>)
+          or measurement noise (<code>R</code>) parameter in the sidebar to inspect its effect on position drift,
+          <code>3σ</code> covariance halos, exit callout timing, and recovery snaps, or click <strong>Reset Values</strong>
+          on either filter to restore the offline Python defaults.
         </p>
         <ul>
-          <li><strong>1D Linear KF</strong> (<code>[s, v, b_a]</code>): Integrates calibrated longitudinal acceleration along scalar arc-length <code>s</code>. Lifted onto the ground-truth route polyline for 2D visualization and exit-callout comparison.</li>
-          <li><strong>6-State 2D EKF</strong> (<code>[E, N, v, ψ, b_a, b_g]</code>): Free 2D nonlinear dead-reckoning fusing forward acceleration and yaw-rate gyro with analytical Jacobian propagation.</li>
+          <li><strong>1D Linear KF</strong> (<code>[s, v, b_a]</code>): Integrates calibrated longitudinal acceleration
+            along scalar arc-length <code>s</code>. Lifted onto the ground-truth route polyline for 2D visualization and
+            exit-callout comparison.</li>
+          <li><strong>6-State 2D EKF</strong> (<code>[E, N, v, ψ, b_a, b_g]</code>): Free 2D nonlinear dead-reckoning
+            fusing forward acceleration and yaw-rate gyro with analytical Jacobian propagation.</li>
         </ul>
 
         <h3>Explicit Limitations &amp; Modeling Assumptions</h3>
         <ul>
-          <li><strong>GPS = 1 Hz Ground Truth:</strong> Outside the tunnel, the estimators receive 1 Hz GT fixes without added artificial GPS noise.</li>
-          <li><strong>Synthetic Tunnel GPS Cutoff:</strong> Outages (30–300 s) are synthetically masked along clean open-sky driving corridors.</li>
-          <li><strong>Single Phone / 8 Drives:</strong> Data comes from 1 device model (Samsung Galaxy S20 Ultra) across 8 GSDC 2022 drives (49 validation/test scenarios exported).</li>
-          <li><strong>500 m – 5 km Scope:</strong> 44/49 scenarios fall within 537 m – 3.66 km; 5 boundary/stress scenarios are explicitly tagged (<code>short_&lt;500m</code> at 297 m and <code>stress_&gt;5km</code> at 8.3–8.9 km).</li>
-          <li><strong>1D KF Is Map-Constrained:</strong> Cross-track error for 1D KF is ≈ 0 by construction because scalar <code>s</code> is projected onto the road polyline.</li>
-          <li><strong>Static Gravity Alignment on Graded Roads:</strong> Fixed pre-tunnel gravity calibration leaks vertical gravity into <code>a_long</code> on slopes (<code>graded</code>, ≥ 3% grade), amplifying drift.</li>
-          <li><strong>No Visual Recovery Blending:</strong> True filter states and uncertainties are plotted directly, including realistic exit snap corrections when GPS returns.</li>
+          <li><strong>GPS = 1 Hz Ground Truth:</strong> Outside the tunnel, the estimators receive 1 Hz GT fixes without
+            added artificial GPS noise.</li>
+          <li><strong>Synthetic Tunnel GPS Cutoff:</strong> Outages (30–300 s) are synthetically masked along clean
+            open-sky driving corridors.</li>
+          <li><strong>Single Phone / 8 Drives:</strong> Data comes from 1 device model (Samsung Galaxy S20 Ultra) across
+            8 GSDC 2022 drives (49 validation/test scenarios exported).</li>
+          <li><strong>500 m – 5 km Scope:</strong> 44/49 scenarios fall within 537 m – 3.66 km; 5 boundary/stress
+            scenarios are explicitly tagged (<code>short_&lt;500m</code> at 297 m and <code>stress_&gt;5km</code> at
+            8.3–8.9 km).</li>
+          <li><strong>1D KF Is Map-Constrained:</strong> Cross-track error for 1D KF is ≈ 0 by construction because
+            scalar <code>s</code> is projected onto the road polyline.</li>
+          <li><strong>Static Gravity Alignment on Graded Roads:</strong> Fixed pre-tunnel gravity calibration leaks
+            vertical gravity into <code>a_long</code> on slopes (<code>graded</code>, ≥ 3% grade), amplifying drift.
+          </li>
+          <li><strong>No Visual Recovery Blending:</strong> True filter states and uncertainties are plotted directly,
+            including realistic exit snap corrections when GPS returns.</li>
         </ul>
 
         <p class="shortcuts-note">
-          <strong>Keyboard shortcuts:</strong> <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> Seek ±5 s · <kbd>R</kbd> Reset · <kbd>Esc</kbd> Close modal
+          <strong>Keyboard shortcuts:</strong> <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> Seek ±5 s ·
+          <kbd>R</kbd> Reset · <kbd>Esc</kbd> Close modal
         </p>
       </div>
     </div>
@@ -211,4 +330,5 @@
   <script src="data/index.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
+
 </html>

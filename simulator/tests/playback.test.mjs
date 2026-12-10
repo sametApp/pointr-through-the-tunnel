@@ -14,7 +14,13 @@ import {
   stateAt,
   fitViewport,
 } from "../js/playback.js";
-import { buildScenarioUrl, resolveFromGlobal } from "../js/loader.js";
+import {
+  buildScenarioUrl,
+  resolveFromGlobal,
+  buildDriveUrl,
+  resolveDriveFromGlobal,
+} from "../js/loader.js";
+import { simulateScenario } from "../js/filters.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SIM_DIR = path.resolve(__dirname, "..");
@@ -122,26 +128,50 @@ test("fitViewport preserves 1:1 aspect ratio, North-up orientation, and padding"
   assert.ok(Math.abs(vp.toWorldLen(vp.metersToPx(123.45)) - 123.45) < 1e-9);
 });
 
-test("loader pure helpers build URLs and resolve from global registry", () => {
+test("loader pure helpers build drive & scenario URLs and resolve from global registry", () => {
   assert.equal(
     buildScenarioUrl({ id: "abc", js: "scenarios/abc.js" }),
     "data/scenarios/abc.js"
   );
   assert.equal(buildScenarioUrl("xyz"), "data/scenarios/xyz.js");
 
-  const fakeRoot = { __TUNNEL_DATA__: { scenarios: { abc: { ok: true } } } };
+  assert.equal(
+    buildDriveUrl({ route_id: "2021-03-16-US-MTV-3", drive_js: "drives/2021-03-16-US-MTV-3.js" }),
+    "data/drives/2021-03-16-US-MTV-3.js"
+  );
+  assert.equal(buildDriveUrl("2021-03-16-US-MTV-3"), "data/drives/2021-03-16-US-MTV-3.js");
+
+  const fakeRoot = {
+    __TUNNEL_DATA__: {
+      scenarios: { abc: { ok: true } },
+      drives: { "2021-03-16-US-MTV-3": { schema_version: "2.0" } },
+    },
+  };
   assert.deepEqual(resolveFromGlobal("abc", fakeRoot), { ok: true });
   assert.equal(resolveFromGlobal("missing", fakeRoot), null);
+  assert.deepEqual(resolveDriveFromGlobal("2021-03-16-US-MTV-3", fakeRoot), { schema_version: "2.0" });
+  assert.equal(resolveDriveFromGlobal("missing", fakeRoot), null);
 });
 
-test("end-to-end compatibility with real exported scenario bundles (30s and 300s)", () => {
+test("end-to-end compatibility with live-simulated v2.0 drives (30s and 300s)", () => {
   const index = parseBundleJs(path.join(SIM_DIR, "data", "index.js"));
-  assert.ok(index.routes.length > 0);
+  assert.equal(index.schema_version, "2.0");
+  assert.ok(index.routes.length === 5);
   assert.equal(index.scenarios.length, 49);
 
+  const driveCache = new Map();
   for (const id of ["2021-03-16-US-MTV-3__t0170__d030", "2021-12-09-US-LAX-2__t0620__d300"]) {
-    const bundle = parseBundleJs(path.join(SIM_DIR, "data", "scenarios", `${id}.js`));
+    const entry = index.scenarios.find((s) => s.id === id);
+    assert.ok(entry);
+    const route = index.routes.find((r) => r.route_id === entry.route_id);
+    if (!driveCache.has(route.route_id)) {
+      driveCache.set(route.route_id, parseBundleJs(path.join(SIM_DIR, "data", route.drive_js)));
+    }
+    const driveData = driveCache.get(route.route_id);
+    const { bundle, computeMs } = simulateScenario(driveData, entry, {}, index.defaults);
+
     assert.equal(bundle.scenario.id, id);
+    assert.ok(Number.isFinite(computeMs) && computeMs >= 0);
 
     assert.equal(phaseAt(bundle, -10), "pre");
     assert.equal(phaseAt(bundle, 0), "outage");
@@ -156,7 +186,10 @@ test("end-to-end compatibility with real exported scenario bundles (30s and 300s
     assert.ok(Math.abs(st.kf1d.r3sigma - 3 * st.kf1d.sigma_pos_m) < 1e-9);
     assert.ok(Math.abs(st.ekf2d.r3sigma - 3 * st.ekf2d.sigma_pos_m) < 1e-9);
 
-    const pts = bundle.gt.e_m.map((e, i) => [e, bundle.gt.n_m[i]]);
+    const pts = [];
+    for (let i = 0; i < bundle.gt.e_m.length; i += 1) {
+      pts.push([bundle.gt.e_m[i], bundle.gt.n_m[i]]);
+    }
     const vp = fitViewport({ points: pts, width: 900, height: 650, padFraction: 0.12 });
     assert.ok(Number.isFinite(vp.scale) && vp.scale > 0);
     const [sx, sy] = vp.toScreen(st.gt.e_m, st.gt.n_m);

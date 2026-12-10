@@ -333,8 +333,16 @@ body {
   color: var(--ink);
 }
 
+.head-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .split-badge,
-.phase-pill {
+.phase-pill,
+.compute-pill,
+.status-pill {
   padding: 2px 7px;
   border-radius: 4px;
   background: var(--road-band);
@@ -342,6 +350,39 @@ body {
   font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
+}
+
+.compute-pill {
+  background: #E6F6F0;
+  color: var(--fix-text);
+  border: 1px solid rgba(0, 158, 115, 0.35);
+  text-transform: none;
+}
+
+.status-pill {
+  text-transform: none;
+}
+
+.status-pill.is-modified {
+  background: #FFF8D6;
+  color: #5C4D00;
+  border: 1px solid rgba(179, 150, 0, 0.45);
+}
+
+.reset-params-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reset-params-btn:hover {
+  background: var(--road-band);
 }
 
 .tag-chips {
@@ -558,6 +599,75 @@ body {
   font-size: 10.5px;
   color: var(--ink-muted);
   line-height: 1.35;
+}
+
+/* Filter Tuning Cards */
+.tuning-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tuning-card .card-head {
+  margin-bottom: 1px;
+}
+
+.param-section-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.param-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.param-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.param-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.param-unit {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.param-input {
+  width: 100%;
+  height: 26px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.param-input:focus {
+  background: var(--surface);
+  border-color: var(--focus-ring);
+}
+
+.param-input.is-invalid {
+  border-color: #C92A2A;
+  background: #FFF5F5;
+  color: #8A1C1C;
 }
 
 /* Bottom Playback Bar */
