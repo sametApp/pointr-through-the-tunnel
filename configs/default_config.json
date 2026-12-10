@@ -1,44 +1,37 @@
 {
   "project": "pointr-through-the-tunnel",
-  "version": "0.1.0",
-  "synchronizer": {
-    "target_hz": 50,
-    "dt_sec": 0.02,
-    "single_initial_offset": true,
-    "max_imu_gap_sec": 0.25
+  "version": "0.2.0",
+  "seed": 42,
+  "data": {
+    "root": "data/gsdc_s20ultra_8drives_data/train",
+    "phone_model": "SamsungGalaxyS20Ultra",
+    "split_manifest": {
+      "train":      ["2021-12-08-US-LAX-3", "2021-07-19-US-MTV-1", "2021-12-15-US-MTV-1"],
+      "validation": ["2021-12-08-US-LAX-1"],
+      "test":       ["2021-03-16-US-MTV-3", "2021-04-02-US-SJC-1", "2021-12-28-US-MTV-1", "2021-12-09-US-LAX-2"]
+    }
   },
-  "warmup": {
-    "duration_sec": 45,
-    "min_duration_sec": 30,
-    "max_duration_sec": 60
+  "synchronizer": { "target_hz": 50, "dt_sec": 0.02, "max_imu_gap_sec": 0.25 },
+  "kf_1d": {
+    "q_accel": 1.5, "q_bias": 0.002, "r_pos_std_m": 3.0, "r_vel_std_mps": 0.4,
+    "p0_diag": [25.0, 4.0, 0.25], "imu_gap_cov_scale": 10.0, "cal_sec": 45.0
   },
-  "ekf_1d": {
-    "state": ["s", "v", "b_a"],
-    "process_noise_accel": 0.5,
-    "process_noise_bias": 0.01,
-    "gps_pos_noise_std_m": 3.0,
-    "gps_vel_noise_std_mps": 0.5
+  "ekf_2d": {
+    "q_accel": 1.5, "q_gyro": 0.03, "q_ba": 0.002, "q_bg": 0.00008,
+    "r_pos_std_m": 3.0, "r_vel_std_mps": 0.4, "r_yaw_std_deg": 5.0,
+    "yaw_update_min_speed_mps": 2.0, "p0_diag": [25.0, 25.0, 4.0, 0.25, 0.25, 0.0004],
+    "imu_gap_cov_scale": 10.0, "cal_max_sec": 120.0
   },
-  "gru": {
-    "target": "delta_v",
-    "window_sec": 2.0,
-    "window_steps": 100,
-    "hidden_size": 64,
-    "num_layers": 1,
-    "dropout": 0.1,
-    "integration": "trapezoidal"
+  "scenario": {
+    "outage_durations_sec": [30, 60, 120, 300],
+    "pre_roll_sec": 45, "post_roll_sec": 30,
+    "export_splits": ["validation", "test"]
   },
-  "map_matching": {
-    "mode": "lateral_projection",
-    "enabled": true
+  "corridors": {
+    "min_speed_mps": 2.0, "max_yaw_rate_dps": 6.0, "turn_buffer_sec": 15.0,
+    "max_heading_span_deg": 100.0, "min_corridor_len_sec": 35.0,
+    "min_warmup_sec": 90.0, "starts_per_drive": 3, "stop_speed_threshold_mps": 0.5
   },
-  "gps_recovery": {
-    "required_valid_fixes": 3,
-    "blend_duration_sec": 5.0
-  },
-  "dataset": {
-    "source": "gsdc_mini_slice",
-    "target_drive_count_min": 6,
-    "target_drive_count_max": 8
-  }
+  "export": { "rate_hz": 50, "out_dir": "simulator/data", "tags_file": "configs/scenario_tags.json" },
+  "display": { "sigma_multiplier": 3.0 }
 }

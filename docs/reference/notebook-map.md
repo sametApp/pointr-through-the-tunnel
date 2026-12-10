@@ -61,6 +61,18 @@ EKF eğim tabakalaması (30 s): flat 18.65 m (n=8) ↔ graded 38.52 m (n=4); 120
 
 **Open-sky check (train, 3 sürüş):** 1D `mean_nis` = 0.867 / 1.848 / 0.683; EKF `mean_nis_per_dof` = 0.221 / 0.455 / 0.143 (konservatif; smartphone-grade R).
 
+### 1D KF vs 2D EKF Ortak Koridor Kıyaslaması (49 Senaryo — 10 val + 39 test)
+
+| Outage | n | 1D KF 1D RMSE (mean) | 1D KF Lifted 2D RMSE (mean / **med**) | 1D KF Vel RMSE | 1D KF 3σ cov | EKF 2D RMSE (mean / **med**) | EKF Along / Cross (mean) | EKF Vel RMSE | EKF Yaw RMSE (°) | EKF 3σ cov |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **30 s** | 15 | 24.72 m | 24.69 / **18.39** m | 1.92 m/s | 85.78% | 24.90 / **20.30** m | 23.65 / 6.99 m | 1.91 m/s | 0.68° | 84.00% |
+| **60 s** | 15 | 77.23 m | 77.11 / **66.83** m | 3.30 m/s | 79.89% | 63.73 / **43.81** m | 58.65 / 19.08 m | 2.75 m/s | 1.18° | 81.78% |
+| **120 s** | 15 | 213.97 m | 212.30 / **170.77** m | 4.64 m/s | 87.56% | 170.63 / **115.28** m | 147.46 / 64.69 m | 3.39 m/s | 1.85° | 86.67% |
+| **300 s** *(stress)* | 4 | 2189.81 m | 1390.92 / **1575.48** m | 17.73 m/s | 50.67% | 1382.21 / **684.76** m | 1122.41 / 742.62 m | 10.07 m/s | 5.70° | 76.17% |
+
+- **EKF Eğim Tabakalaması (49 senaryo):** `30 s` flat (n=11) `19.95 m` (med `20.30 m`, 3σ `91.82%`) ↔ graded (n=4) `38.53 m` (med `30.98 m`, 3σ `62.50%`); `60 s` flat (n=9) `77.35 m` (med `55.90 m`, 3σ `73.52%`) ↔ graded (n=6) `43.31 m` (med `35.32 m`, 3σ `94.17%`); `120 s` flat (n=8) `95.73 m` (med `95.57 m`, 3σ `100.00%`) ↔ graded (n=7) `256.23 m` (med `226.71 m`, 3σ `71.43%`); `300 s` flat (n=1) `727.22 m` (3σ `100.00%`) ↔ graded (n=3) `1600.54 m` (med `642.29 m`, 3σ `68.22%`).
+- **Tünel İçi Çıkış Anonsu (`d_before = min(200 m, 0.25 * length)`):** 1D KF `40/49` hedefte (`|timing_err|` mean `9.533 s`, med `2.956 s`; `30 s` med `0.968 s`, `60 s` med `3.129 s`, `120 s` med `8.407 s`); EKF 2D `39/49` hedefte (`|timing_err|` mean `5.983 s`, med `2.112 s`; `30 s` med `0.943 s`, `60 s` med `1.037 s`, `120 s` med `4.111 s`).
+
 ## 4. Bulgular (notebook ↔ dokümanlar ↔ veri; agent'lar buraya ekler)
 
 | # | Bulgu | Etki | Karar |
@@ -73,5 +85,6 @@ EKF eğim tabakalaması (30 s): flat 18.65 m (n=8) ↔ graded 38.52 m (n=4); 120
 | F6 | EKF `p_rad_std = √(P_EE+P_NN)` yalnızca grafik içindir; bundle `sigma_pos_m` = `√λ_max` | Gösterim tutarlılığı | `ARCHITECTURE.md` §5 |
 | F7 | 300 s outage yalnızca 4 senaryoda (3 test + 1 val) mümkün ve `8.3–8.9 km` uzunluğunda (`500 m – 5 km` PDF aralığının üzerinde) | Stres senaryosu | `stress_>5km` etiketiyle ayrıca işaretlenir; istatistiksel genelleme iddia edilmez |
 | F8 | `pre_outage_plot_sec = 30` yalnızca çizim penceresi; filtre t=0'dan sürekli koşar | Pre-roll serbestçe 45 s seçilebilir | `scenario.pre_roll_sec = 45` |
+| F9 | Yerel motor Kaggle notebook matematiğiyle `1e-15` eşleşir; ön-kayıtlı CSV'lerle görülen küçük farklar (ör. `2021-12-15-US-MTV-1` `ba_mean` `0.1178` vs `0.1179`, bir 60 s replay satırında en fazla `%2.89`) sürüş başına 23–37 tekrarlı IMU zaman damgasında `pandas.DataFrame.sort_values("utcTimeMillis")` varsayılan `quicksort` tie-breaking farkından (Kaggle pandas 2.2 vs yerel pandas 2.3.3) kaynaklanır | P1–P7 parity toleransları içinde doğrulandı | Normatif parity geçerli; kodda yapay uyarlama yapılmaz |
 
-_(Yeni bulgular F9, F10 … olarak eklenir.)_
+_(Yeni bulgular F10, F11 … olarak eklenir.)_

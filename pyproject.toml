@@ -4,15 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tunnel-pos"
-version = "0.1.0"
-description = "PointR Through the Tunnel (v3 Lean MVP) — 1D EKF and GRU tunnel positioning pipeline"
+version = "0.2.0"
+description = "PointR Through the Tunnel — 1D KF and 6-state 2D EKF tunnel positioning pipeline"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "numpy",
     "pandas",
-    "torch",
-    "pyarrow",
 ]
 
 [project.optional-dependencies]
@@ -25,3 +23,10 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "data: needs data/ folder",
+    "parity: compares against kaggle reference CSVs",
+]

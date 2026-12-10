@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Through the Tunnel — Positioning Simulator</title>
+  <link rel="stylesheet" href="css/theme.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">⌖</span>
+        <h1 class="brand-title">Through the Tunnel — Positioning Simulator</h1>
+      </div>
+
+      <div class="header-controls">
+        <label class="field">
+          <span class="field-label">Route</span>
+          <select id="routeSelect" aria-label="Route"></select>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Tunnel</span>
+          <select id="scenarioSelect" aria-label="Tunnel Scenario"></select>
+        </label>
+
+        <div class="mode-group" role="group" aria-label="Estimator Mode">
+          <button type="button" class="mode-btn" data-mode="kf1d" aria-pressed="false">1D KF</button>
+          <button type="button" class="mode-btn" data-mode="ekf2d" aria-pressed="false">EKF 2D</button>
+          <button type="button" class="mode-btn is-active" data-mode="both" aria-pressed="true">Both</button>
+        </div>
+
+        <button type="button" id="aboutBtn" class="icon-btn" aria-haspopup="dialog" aria-controls="aboutModal" title="About &amp; Limitations">
+          <span aria-hidden="true">ⓘ</span> About
+        </button>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner" role="alert" hidden></div>
+
+    <main class="workspace">
+      <section class="map-stage" aria-label="Blueprint Positioning Map">
+        <canvas id="mapCanvas" aria-label="2D positioning blueprint map"></canvas>
+
+        <div id="gpsBadge" class="gps-badge is-locked" aria-live="polite">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span id="gpsBadgeText">GPS LOCKED</span>
+        </div>
+
+        <div class="map-legend" aria-label="Map Legend">
+          <span class="legend-item"><span class="sym sym-gt" aria-hidden="true">●</span> Ground Truth</span>
+          <span class="legend-item"><span class="sym sym-kf" aria-hidden="true">◆</span> 1D KF</span>
+          <span class="legend-item"><span class="sym sym-ekf" aria-hidden="true">■</span> EKF 2D</span>
+          <span class="legend-item"><span class="sym sym-halo" aria-hidden="true">○</span> 3σ uncertainty</span>
+        </div>
+
+        <div id="loadingOverlay" class="loading-overlay" hidden>Loading scenario…</div>
+      </section>
+
+      <aside class="sidebar" aria-label="Telemetry &amp; Metrics">
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">Scenario &amp; Road Profile</h2>
+            <span id="splitBadge" class="split-badge">—</span>
+          </div>
+          <div id="tagChips" class="tag-chips"></div>
+          <dl class="road-summary">
+            <div class="stat-cell">
+              <dt>Length</dt>
+              <dd id="propLength" class="mono">—</dd>
+            </div>
+            <div class="stat-cell">
+              <dt>Mean Speed</dt>
+              <dd id="propSpeed" class="mono">—</dd>
+            </div>
+            <div class="stat-cell">
+              <dt>Heading Span</dt>
+              <dd id="propHeading" class="mono">—</dd>
+            </div>
+            <div class="stat-cell">
+              <dt>Max Grade</dt>
+              <dd id="propGrade" class="mono">—</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">Live HUD &amp; Exit Callout</h2>
+            <span id="livePhaseLabel" class="phase-pill">PRE-ROLL</span>
+          </div>
+
+          <div class="hud-grid">
+            <div class="hud-item">
+              <span class="hud-label">t<sub>rel</sub> / GT Speed</span>
+              <span id="hudGt" class="hud-val mono">—</span>
+            </div>
+            <div class="hud-item" id="hudKfRow">
+              <span class="hud-label"><span class="dot-kf">◆</span> 1D KF err / 3σ</span>
+              <span id="hudKf" class="hud-val mono">—</span>
+            </div>
+            <div class="hud-item" id="hudEkfRow">
+              <span class="hud-label"><span class="dot-ekf">■</span> EKF 2D err / 3σ</span>
+              <span id="hudEkf" class="hud-val mono">—</span>
+            </div>
+          </div>
+
+          <div id="calloutBox" class="callout-box">
+            <div class="callout-header">
+              <strong>Exit Callout</strong>
+              <span id="calloutRule" class="mono">—</span>
+            </div>
+            <div id="calloutBody" class="callout-body mono">—</div>
+          </div>
+        </section>
+
+        <section class="card chart-card">
+          <div class="card-head">
+            <h2 class="card-title">Position Error &amp; 3σ Bound (m)</h2>
+            <span class="chart-legend"><span class="line-solid">—</span> err <span class="line-dash">- -</span> 3σ</span>
+          </div>
+          <canvas id="errorChart" class="chart-canvas" aria-label="Position error and 3-sigma bound chart"></canvas>
+        </section>
+
+        <section class="card chart-card">
+          <div class="card-head">
+            <h2 class="card-title">50 Hz Phone Sensors &amp; GPS</h2>
+            <span class="chart-legend"><span class="swatch-gps"></span> 1 Hz GPS</span>
+          </div>
+          <canvas id="sensorsChart" class="chart-canvas" aria-label="50 Hz phone accelerometer, gyroscope, and GPS chart"></canvas>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2 class="card-title">Tunnel &amp; Recovery Metrics</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="metrics-table" id="metricsTable">
+              <thead>
+                <tr>
+                  <th scope="col">Metric</th>
+                  <th scope="col" class="col-kf">1D KF</th>
+                  <th scope="col" class="col-ekf">EKF 2D</th>
+                </tr>
+              </thead>
+              <tbody id="metricsBody"></tbody>
+            </table>
+          </div>
+          <p class="table-footnote">1D KF is map-constrained (cross-track ≈ 0). 3σ coverage uses native 1D along-track for 1D KF and 2D Mahalanobis distance for EKF 2D.</p>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="playback-bar" aria-label="Playback Controls">
+      <div class="transport">
+        <button type="button" id="resetBtn" class="ctrl-btn" title="Reset (R)" aria-label="Reset playback">⏮</button>
+        <button type="button" id="playPauseBtn" class="ctrl-btn ctrl-primary" title="Play / Pause (Space)" aria-label="Play or pause">▶</button>
+      </div>
+
+      <div class="speed-group" role="group" aria-label="Playback Speed">
+        <button type="button" class="speed-btn" data-speed="0.5">0.5×</button>
+        <button type="button" class="speed-btn is-active" data-speed="1">1×</button>
+        <button type="button" class="speed-btn" data-speed="2">2×</button>
+        <button type="button" class="speed-btn" data-speed="5">5×</button>
+        <button type="button" class="speed-btn" data-speed="10">10×</button>
+      </div>
+
+      <div class="scrubber-wrap">
+        <input id="timeSlider" class="time-slider" type="range" min="-45" max="60" step="0.02" value="-45" aria-label="Scenario timeline scrubber" />
+      </div>
+
+      <div id="timeReadout" class="time-readout mono">t = -45.0 s / +60.0 s</div>
+    </footer>
+  </div>
+
+  <div id="aboutModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aboutTitle" hidden>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="aboutTitle">About &amp; Known Limitations</h2>
+        <button type="button" id="closeAboutBtn" class="icon-btn" aria-label="Close modal">✕</button>
+      </div>
+      <div class="modal-content">
+        <h3>Approach: 1D Linear KF vs 6-State 2D EKF</h3>
+        <p>
+          This offline simulator compares two dead-reckoning estimators during synthetic GPS outages using 50 Hz Samsung Galaxy S20 Ultra IMU telemetry (<code>UncalAccel</code> + <code>UncalGyro</code>, no magnetometer):
+        </p>
+        <ul>
+          <li><strong>1D Linear KF</strong> (<code>[s, v, b_a]</code>): Integrates calibrated longitudinal acceleration along scalar arc-length <code>s</code>. Lifted onto the ground-truth route polyline for 2D visualization and exit-callout comparison.</li>
+          <li><strong>6-State 2D EKF</strong> (<code>[E, N, v, ψ, b_a, b_g]</code>): Free 2D nonlinear dead-reckoning fusing forward acceleration and yaw-rate gyro with analytical Jacobian propagation.</li>
+        </ul>
+
+        <h3>Explicit Limitations &amp; Modeling Assumptions</h3>
+        <ul>
+          <li><strong>GPS = 1 Hz Ground Truth:</strong> Outside the tunnel, the estimators receive 1 Hz GT fixes without added artificial GPS noise.</li>
+          <li><strong>Synthetic Tunnel GPS Cutoff:</strong> Outages (30–300 s) are synthetically masked along clean open-sky driving corridors.</li>
+          <li><strong>Single Phone / 8 Drives:</strong> Data comes from 1 device model (Samsung Galaxy S20 Ultra) across 8 GSDC 2022 drives (49 validation/test scenarios exported).</li>
+          <li><strong>500 m – 5 km Scope:</strong> 44/49 scenarios fall within 537 m – 3.66 km; 5 boundary/stress scenarios are explicitly tagged (<code>short_&lt;500m</code> at 297 m and <code>stress_&gt;5km</code> at 8.3–8.9 km).</li>
+          <li><strong>1D KF Is Map-Constrained:</strong> Cross-track error for 1D KF is ≈ 0 by construction because scalar <code>s</code> is projected onto the road polyline.</li>
+          <li><strong>Static Gravity Alignment on Graded Roads:</strong> Fixed pre-tunnel gravity calibration leaks vertical gravity into <code>a_long</code> on slopes (<code>graded</code>, ≥ 3% grade), amplifying drift.</li>
+          <li><strong>No Visual Recovery Blending:</strong> True filter states and uncertainties are plotted directly, including realistic exit snap corrections when GPS returns.</li>
+        </ul>
+
+        <p class="shortcuts-note">
+          <strong>Keyboard shortcuts:</strong> <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> Seek ±5 s · <kbd>R</kbd> Reset · <kbd>Esc</kbd> Close modal
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script src="data/index.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

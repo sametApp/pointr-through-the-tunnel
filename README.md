@@ -1,64 +1,135 @@
-# pointr-through-the-tunnel
+# PointR — Through the Tunnel Case Study
 
-PointR **"Sr. R&D Engineer, Positioning — Through the Tunnel"** case study (**v3 Lean MVP**).
+An offline-ready smartphone inertial dead-reckoning engine and interactive visual tunnel simulator built for the **PointR "Sr. R&D Engineer, Positioning — Through the Tunnel"** case study ([`docs/Sr. R&D Engineer, Positioning - Case Study.pdf`](<docs/Sr. R&D Engineer, Positioning - Case Study.pdf>)).
 
-## Architecture Summary
+The project evaluates a controlled **two-filter ablation** across **49 common-corridor scenarios** (`30 s`, `60 s`, `120 s`, and `300 s` GPS outages) extracted from real smartphone driving traces (`SamsungGalaxyS20Ultra`, GSDC 2022):
 
-This repository uses a **dual-environment, single shared codebase** (`src/tunnel_pos/`) workflow:
+- **Method 1 — 1D Linear KF (`[s, v, b_a]`):** Longitudinal accelerometer dead-reckoning lifted onto the road polyline (`RoutePolyline`) for 2D comparison.
+- **Method 2 — 6-State 2D EKF (`[E, N, v, ψ, b_a, b_g]`):** *(Selected primary estimator)* Map-free nonlinear 2D dead-reckoning fusing calibrated longitudinal acceleration and vertical yaw rate with analytical Jacobian propagation.
 
-- **Kaggle (Training & Replay):** Uses a 6–8 drive Google Smartphone Decimeter Challenge (GSDC) mini-slice for parameter calibration, GRU training, and offline replay.
-- **Local (Visualization):** Consumes pickle-free artifacts from `artifacts/` in an interactive visual tunnel simulator.
+> **Technical Write-up:** See [`docs/WRITEUP.md`](docs/WRITEUP.md) for the full 3–5 page engineering analysis (approach, assumptions, simulator design, 49-scenario benchmark tables, failure modes, and real-device roadmap).
 
-### Core Pipeline Components (v3 Lean MVP)
+---
 
-- **Method 1 — Lean 1D EKF (`[s, v, b_a]`):** Longitudinal state estimation along the tunnel axis with a 30–60 s pre-tunnel warm-up.
-- **Method 2 — Single-Focus GRU (`Δv`):** Predicts velocity increments (`Δv`) followed by trapezoidal position integration and an empirical uncertainty curve.
-- **Shared Layers:** Simplified 50 Hz causal `SensorSynchronizer` (monotonic `Δt`, single initial offset, discrete `has_new_gps`, `imu_gap`), lateral-projection map matching, and smooth GPS recovery.
+## Quick Start — Zero-Install Visual Simulator
 
-> **Deferred Scope:** Advanced topics intentionally excluded from the v3 MVP (such as ZUPT, dynamic 3D AHRS, LSTM/hybrid architectures, longitudinal curvature map matching, etc.) are tracked separately in a "Future Possible Improvements" document under `docs/`.
+No build step, package manager, or internet connection is required to run the simulator (`0` external network requests):
 
-## Directory Structure
+1. **Direct file open (simplest):** Double-click [`simulator/index.html`](simulator/index.html) (opens via `file://`).
+2. **Or local static HTTP server:**
+   ```bash
+   python -m http.server --directory simulator 8000
+   ```
+   Then open `http://localhost:8000` in any modern browser.
+
+All 49 full-precision `50 Hz` scenario bundles are pre-exported in [`simulator/data/`](simulator/data/) (`index.js` + 49 scenario `.js` files, `130.97 MB` total, max single file `6.09 MB`).
+
+---
+
+## Architecture & Directory Layout
+
+- **Python Engine (`src/tunnel_pos/`):** 7 flat Python modules (`__init__.py`, `io_sync.py`, `calibration.py`, `kf1d.py`, `ekf2d.py`, `corridors.py`, `export.py`, `__main__.py`) using only `numpy` and `pandas`.
+- **Visual Simulator (`simulator/js/`):** 5 flat Vanilla JS ES modules (`loader.js`, `playback.js`, `map.js`, `charts.js`, `main.js`) rendering a fixed-camera Canvas2D blueprint map, true-scale `3σ` uncertainty halos, `50 Hz` phone sensor telemetry (`a_long`, `w_yaw`, `1 Hz` GPS lock/denied), and in-tunnel exit callout timing.
 
 ```text
 pointr-through-the-tunnel/
-├── README.md                     # Project overview, v3 MVP scope, setup, and Kaggle -> Local flow
-├── .gitignore                    # Python, PyTorch cache, checkpoints, raw data, and archive exclusions
-├── pyproject.toml                # Minimal editable-install package definition for src/tunnel_pos
+├── pyproject.toml                   # Minimal package metadata (numpy, pandas; dev: pytest)
 ├── configs/
-│   └── default_config.json       # v3 MVP default parameter template (50 Hz, 45 s warm-up, GRU, recovery)
-├── src/
-│   └── tunnel_pos/
-│       └── __init__.py           # Shared core positioning package
-├── kaggle/                       # Kaggle .ipynb notebook(s) and upcoming workflow guide
-├── simulator/                    # Phase 2 interactive local visual tunnel simulator
-├── artifacts/                    # Pickle-free outputs from Kaggle (.pt state_dict, .json, 1–2 test drives)
-├── data/                         # Local raw/intermediate datasets (gitignored except .gitkeep)
-├── docs/                         # Technical proposal (v3), Future Improvements, and final write-up
-└── tests/                        # Unit tests
+│   ├── default_config.json          # Single source of truth for filter & corridor parameters
+│   └── scenario_tags.json           # Curated geometry/grade/boundary tags for all 49 scenarios
+├── src/tunnel_pos/
+│   ├── __init__.py
+│   ├── io_sync.py                   # GSDC CSV ingestion, 50 Hz causal ZOH, ENU & legacy arc-length
+│   ├── calibration.py               # Pre-tunnel 1D (45 s) & 2D Procrustes (<=120 s) calibration
+│   ├── kf1d.py                      # LeanKF1D ([s, v, b_a]) + open-sky / scenario runners
+│   ├── ekf2d.py                     # EKF2D6State ([E, N, v, psi, b_a, b_g]) + Jacobian & Q_k
+│   ├── corridors.py                 # Common corridor selection & RoutePolyline 1D->2D lift
+│   ├── export.py                    # Metrics, exit callout timing, validation, 50 Hz .js bundles
+│   └── __main__.py                  # CLI: export (--drive/--t0/--duration/--set), parity, validate
+├── simulator/
+│   ├── index.html                   # Offline blueprint Canvas2D simulator (file:// or http://)
+│   ├── css/theme.css                # Light paper-blue blueprint theme + Okabe-Ito palette
+│   ├── js/{loader,playback,map,charts,main}.js
+│   ├── data/{index.js, scenarios/*.js}
+│   └── tests/playback.test.mjs      # Node built-in test runner for playback/viewport math
+├── tests/                           # Pytest unit, data, and Kaggle parity test suite
+├── docs/                            # Case study PDF, requirements, architecture, decisions, write-up
+├── kaggle/                          # Read-only reference notebooks & parity CSVs
+└── data/                            # Read-only 8-drive GSDC 2022 SamsungGalaxyS20Ultra slice
 ```
 
-## Setup & Kaggle -> Local Workflow
+---
 
-### Local Editable Install
+## Python Engine, Verification & Live Interview CLI
+
+### Environment Setup
+
+```powershell
+py -3.13 -m venv --system-site-packages .venv
+.venv\Scripts\Activate.ps1
+pip install --no-build-isolation --no-deps -e .
+```
+
+*(On Linux/macOS, activate with `source .venv/bin/activate`.)*
+
+### Verification Suite
+
+| Check | Command | Expected Result |
+|---|---|---|
+| Python unit, data & parity tests | `pytest -q` | `14 passed` |
+| Kaggle reference parity (`P1`–`P7`) | `python -m tunnel_pos parity` | `All P1-P7 parity checks PASSED.` |
+| Exported bundle integrity check | `python -m tunnel_pos validate simulator/data` | `Validated 49 scenarios in simulator/data: ALL OK.` |
+| Simulator JS unit tests | `node --test simulator/tests/playback.test.mjs` | `6/6 passed` |
+
+### Regenerating All 49 Bundles
 
 ```bash
-pip install -e .
-# With test dependencies:
-pip install -e ".[dev]"
+python -m tunnel_pos export
+python -m tunnel_pos validate simulator/data
 ```
 
-### Kaggle Notebook Setup
+### Live Interview CLI (Custom Scenario / Parameter Overrides)
 
-Clone the repository inside a Kaggle notebook session and install the shared `tunnel_pos` package in editable mode so `import tunnel_pos` works directly:
+During a live walkthrough, any drive slice, outage duration, or filter parameter (`configs/default_config.json`) can be re-exported in seconds and reloaded in the browser (`F5`):
 
 ```bash
-git clone https://github.com/sametApp/pointr-through-the-tunnel.git
-cd pointr-through-the-tunnel
-pip install -e .
+# Export a custom 90 s tunnel at t0 = 420 s with modified gyro process noise and GPS pos std
+python -m tunnel_pos export --drive 2021-03-16-US-MTV-3 --t0 420 --duration 90 --set ekf_2d.q_gyro=0.10 --set ekf_2d.r_pos_std_m=5.0
 ```
 
-The Kaggle notebook(s) and accompanying workflow guide will live in `kaggle/`. Exported pickle-free weights (`.pt` `state_dict`), metrics/config `.json` files, and sample test drives are placed in `artifacts/` for local simulation.
+---
+
+## Key Results & Limitations Summary
+
+Evaluated across **49 common-corridor scenarios** (`10 validation + 39 test`, `t0 >= 121.0 s > cal_max_sec` so zero calibration-tunnel overlap; **44/49** strictly within `537 m – 3,662 m` inside the `500 m – 5 km` target range, plus `1` tagged `short_<500m` at `297 m` and `4` `300 s` `stress_>5km` runs at `8.25–8.95 km`):
+
+| Outage | n | 1D KF Lifted 2D RMSE Mean / Med | EKF 2D RMSE Mean / Med | EKF Yaw RMSE | EKF 3σ Coverage |
+|---|---:|---:|---:|---:|---:|
+| **30 s** | 15 | 24.69 m / 18.39 m | 24.90 m / 20.30 m | 0.68° | 84.00% |
+| **60 s** | 15 | 77.11 m / 66.83 m | **63.73 m / 43.81 m** | 1.18° | 81.78% |
+| **120 s** | 15 | 212.30 m / 170.77 m | **170.63 m / 115.28 m** | 1.85° | 86.67% |
+| **300 s** *(stress)* | 4 | 1390.92 m / 1575.48 m | **1382.21 m / 684.76 m** | 5.70° | 76.17% |
+
+- **In-Tunnel Exit Callout (`min(200 m, 0.25 * length)` before exit):** EKF 2D reached `39/49` triggers inside the outage (`|timing_err|` mean `5.983 s`, median `2.112 s`) vs. `40/49` for 1D KF (`|timing_err|` mean `9.533 s`, median `2.956 s`).
+- **Primary Failure Mode (Road Grade Gravity Leakage):** Static pre-tunnel gravity calibration leaks `g * sin(θ)` into `a_long` on slopes (`>= 3%` grade), jumping `120 s` EKF 2D RMSE from `95.73 m` (flat, `n=8`, `100.00%` 3σ) to `256.23 m` (graded, `n=7`, `71.43%` 3σ).
+- **Explicit Scope Limits:** Single phone model (`SamsungGalaxyS20Ultra`, 8 drives), synthetic GPS cutoffs, noise-free `1 Hz` GT-as-GPS fixes outside the tunnel (`synthetic_gps_noise = false`), no ZUPT or dynamic pitch estimation, and map-constrained 1D KF (`cross_track ≈ 0` by construction). See [`docs/future-improvements.md`](docs/future-improvements.md) and [`docs/WRITEUP.md`](docs/WRITEUP.md).
+
+---
+
+## Dataset Attribution & Redistribution Note
+
+The raw traces in [`data/gsdc_s20ultra_8drives_data/`](data/gsdc_s20ultra_8drives_data/) are an 8-drive `SamsungGalaxyS20Ultra` subset of the **Google Smartphone Decimeter Challenge (GSDC) 2022** dataset from Kaggle (`https://www.kaggle.com/competitions/smartphone-decimeter-2022`). They are included in this repository solely for offline reproducibility of the parity checks and `50 Hz` exports, and remain subject to the original GSDC 2022 competition dataset terms and license.
+
+---
 
 ## AI Usage Disclosure
 
-_To be completed._
+AI coding agents were used throughout this project for requirements decomposition, porting the two reference Kaggle notebooks into `src/tunnel_pos/`, authoring the unit/parity test suites, building the Canvas2D simulator UI, and drafting documentation. Every numerical output, parity check, and architectural boundary was directly verified by the engineer.
+
+**Concrete Decisions Where the Engineer Overruled / Corrected AI Suggestions:**
+
+1. **Rejected Over-Engineered GRU (`Δv`) Pipeline:** An earlier AI-assisted proposal (`kaggle/KAGGLE_WORKFLOW.md`, now marked `SUPERSEDED`) introduced PyTorch GRU training, pickle-free `.pt` weights, and `artifacts/` orchestration. The engineer overruled this in favor of a focused, transparent two-filter physics ablation (`LeanKF1D` vs. `EKF2D6State`) matching the two reference Kaggle notebooks (`DD-04`).
+2. **Rejected Artificial GPS Noise & Fake Visual Recovery Blending:** AI proposals included adding synthetic GPS noise and a JS-side post-tunnel visual blending layer (`blend.js`) to smooth exit jumps. The engineer explicitly rejected both (`DD-06`) so the simulator stays strictly faithful to the clean `1 Hz` GT-as-GPS reference experiments and exposes true Kalman exit snap behavior honestly.
+3. **Moved Scenario Classification Out of Engine Code:** Rather than letting AI hardcode geometry/grade heuristics inside `src/tunnel_pos/`, the engineer enforced an externally curated lookup table ([`configs/scenario_tags.json`](configs/scenario_tags.json), `DD-08`) audited directly against the 49 corridors.
+4. **Rejected `10 Hz` Downsampling & Rounding Compression:** To shrink `simulator/data/`, AI suggested downsampling exports to `10 Hz` and rounding arrays. The engineer overruled this (`DD-07`) to preserve **full-precision `50 Hz` bundles** (`130.97 MB`) as verifiable numerical evidence, removing duplicate `.json` copies instead.
+5. **Stripped Boilerplate & UI Bloat:** Removed `Protocol`/adapter indirection in Python, synthetic fixture generators, and multi-language i18n layers in favor of 7 flat Python modules, 5 Vanilla JS ES modules, and a single-language English simulator UI (`DD-09`).

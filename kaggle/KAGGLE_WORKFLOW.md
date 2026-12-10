@@ -1,3 +1,5 @@
+> **SUPERSEDED:** Bu doküman ertelenen GRU planına aittir ve geçersizdir. Güncel mimari ve geliştirme planı için bkz. [docs/DEVELOPMENT_PLAN.md](../docs/DEVELOPMENT_PLAN.md) ve [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md).
+
 # KAGGLE_WORKFLOW.md — Kaggle → Lokal Teknik Çalışma Rehberi (v3 Lean MVP)
 
 Bu doküman, tek bir bağımsız Kaggle Notebook'unda (GSDC mini-kesit) yapılacak tüm işlemleri ve bu işlemlerden çıkan **pickle-free** artifact'ların lokal repoya (`artifacts/`, `kaggle/`) aktarılmasını tanımlar.
