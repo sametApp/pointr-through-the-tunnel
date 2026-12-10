@@ -1,0 +1,9 @@
+drive_id,total_duration_s,imu_gap_ratio,has_gt_fix_ratio,avg_ref_hz,split,g_norm,fwd_1hz_corr,lat_1hz_corr
+2021-12-08-US-LAX-3/SamsungGalaxyS20Ultra,1415.0,0.0,0.02001,1.001,train,9.83,0.99,0.948
+2021-07-19-US-MTV-1/SamsungGalaxyS20Ultra,1895.0,0.0,0.02001,1.001,train,9.811,0.925,0.955
+2021-12-15-US-MTV-1/SamsungGalaxyS20Ultra,1465.0,0.0,0.02001,1.001,train,9.8,0.985,0.812
+2021-12-08-US-LAX-1/SamsungGalaxyS20Ultra,1440.0,0.0,0.02001,1.001,validation,9.802,0.987,0.947
+2021-03-16-US-MTV-3/SamsungGalaxyS20Ultra,1457.0,0.0,0.02001,1.001,test,9.787,0.986,0.988
+2021-04-02-US-SJC-1/SamsungGalaxyS20Ultra,2282.0,0.0,0.02001,1.0,test,9.777,0.995,0.958
+2021-12-28-US-MTV-1/SamsungGalaxyS20Ultra,1613.0,0.0,0.02001,1.001,test,9.821,0.989,0.942
+2021-12-09-US-LAX-2/SamsungGalaxyS20Ultra,1099.0,0.0,0.02002,1.001,test,9.794,0.951,0.953

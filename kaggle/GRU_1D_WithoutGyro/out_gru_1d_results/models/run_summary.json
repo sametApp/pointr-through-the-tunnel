@@ -1,0 +1,204 @@
+{
+  "created_utc": "2026-12-10T19:23:16.761970+00:00",
+  "seed": 42,
+  "device": "cuda",
+  "best_epoch": 23,
+  "best_val_loss": 0.8103,
+  "config": {
+    "phone_model": "SamsungGalaxyS20Ultra",
+    "target_hz": 50,
+    "dt_sec": 0.02,
+    "chunk_len": 50,
+    "max_imu_gap_sec": 0.25,
+    "gt_upsampling_enabled": false,
+    "synthetic_gps_noise": false,
+    "model_mode": "continuous_1d_residual_gru",
+    "cal_max_sec": 90.0,
+    "ba_ema_alpha": 0.06,
+    "cnn_channels": 24,
+    "gru_hidden_size": 64,
+    "gru_num_layers": 2,
+    "gru_dropout": 0.15,
+    "max_dv_res_mps": 3.0,
+    "min_sigma_dv_mps": 0.08,
+    "max_sigma_dv_mps": 3.0,
+    "zupt_prob_threshold": 0.85,
+    "seq_len_sec": 60,
+    "seq_stride_sec": 10,
+    "val_stride_sec": 20,
+    "batch_size": 32,
+    "epochs": 45,
+    "lr": 0.0015,
+    "weight_decay": 0.0001,
+    "grad_clip_norm": 2.0,
+    "early_stop_patience": 10,
+    "loss_w_nll": 1.0,
+    "loss_w_vel_rollout": 0.6,
+    "loss_w_pos_rollout": 0.35,
+    "loss_w_stop_bce": 0.25,
+    "aug_tilt_std_deg": 2.0,
+    "aug_ba_jitter_std": 0.08,
+    "aug_acc_noise_std": 0.06,
+    "aug_gyr_noise_std": 0.008,
+    "r_pos_std_m": 3.0,
+    "r_vel_std_mps": 0.4,
+    "p0_diag": [
+      25.0,
+      4.0
+    ],
+    "imu_gap_cov_scale": 10.0,
+    "outage_durations_sec": [
+      30,
+      60,
+      120,
+      300
+    ],
+    "pre_outage_plot_sec": 30.0,
+    "post_outage_recovery_sec": 30.0,
+    "stop_speed_threshold_mps": 0.5
+  },
+  "split_manifest": {
+    "train": [
+      "2021-12-08-US-LAX-3/SamsungGalaxyS20Ultra",
+      "2021-07-19-US-MTV-1/SamsungGalaxyS20Ultra",
+      "2021-12-15-US-MTV-1/SamsungGalaxyS20Ultra"
+    ],
+    "validation": [
+      "2021-12-08-US-LAX-1/SamsungGalaxyS20Ultra"
+    ],
+    "test": [
+      "2021-03-16-US-MTV-3/SamsungGalaxyS20Ultra",
+      "2021-04-02-US-SJC-1/SamsungGalaxyS20Ultra",
+      "2021-12-28-US-MTV-1/SamsungGalaxyS20Ultra",
+      "2021-12-09-US-LAX-2/SamsungGalaxyS20Ultra"
+    ]
+  },
+  "eda_nonstop_windows": {
+    "2021-12-08-US-LAX-1/SamsungGalaxyS20Ultra": [
+      125.0,
+      484.0
+    ],
+    "2021-03-16-US-MTV-3/SamsungGalaxyS20Ultra": [
+      301.0,
+      1312.0
+    ],
+    "2021-04-02-US-SJC-1/SamsungGalaxyS20Ultra": [
+      137.0,
+      844.0
+    ],
+    "2021-12-28-US-MTV-1/SamsungGalaxyS20Ultra": [
+      202.0,
+      791.0
+    ],
+    "2021-12-09-US-LAX-2/SamsungGalaxyS20Ultra": [
+      583.0,
+      992.0
+    ]
+  },
+  "train_open_sky_check": [
+    {
+      "drive_id": "2021-12-08-US-LAX-3/SamsungGalaxyS20Ultra",
+      "mean_nis": 0.523,
+      "prior_1hz_pos_rmse_m": 0.518,
+      "prior_1hz_vel_rmse_mps": 0.359,
+      "mean_sigma_dv_mps": 0.172,
+      "mean_abs_dv_res_mps": 0.144
+    },
+    {
+      "drive_id": "2021-07-19-US-MTV-1/SamsungGalaxyS20Ultra",
+      "mean_nis": 0.716,
+      "prior_1hz_pos_rmse_m": 0.752,
+      "prior_1hz_vel_rmse_mps": 0.422,
+      "mean_sigma_dv_mps": 0.178,
+      "mean_abs_dv_res_mps": 0.183
+    },
+    {
+      "drive_id": "2021-12-15-US-MTV-1/SamsungGalaxyS20Ultra",
+      "mean_nis": 0.443,
+      "prior_1hz_pos_rmse_m": 0.46,
+      "prior_1hz_vel_rmse_mps": 0.325,
+      "mean_sigma_dv_mps": 0.163,
+      "mean_abs_dv_res_mps": 0.112
+    }
+  ],
+  "test_summary_mean": [
+    {
+      "split": "test",
+      "outage_sec": 30,
+      "stop_ratio_pct": 0.0,
+      "mean_speed_mps": 23.21,
+      "velocity_rmse_mps": 2.86,
+      "position_rmse_m": 39.23,
+      "max_pos_err_m": 74.84,
+      "pos_3sigma_cov_pct": 60.0,
+      "rec_5s_pos_err_m": 0.38,
+      "rec_15s_pos_err_m": 0.46
+    },
+    {
+      "split": "test",
+      "outage_sec": 60,
+      "stop_ratio_pct": 0.0,
+      "mean_speed_mps": 24.36,
+      "velocity_rmse_mps": 4.63,
+      "position_rmse_m": 119.54,
+      "max_pos_err_m": 238.95,
+      "pos_3sigma_cov_pct": 49.57,
+      "rec_5s_pos_err_m": 0.35,
+      "rec_15s_pos_err_m": 0.4
+    },
+    {
+      "split": "test",
+      "outage_sec": 120,
+      "stop_ratio_pct": 0.0,
+      "mean_speed_mps": 26.08,
+      "velocity_rmse_mps": 10.2,
+      "position_rmse_m": 524.3,
+      "max_pos_err_m": 1076.97,
+      "pos_3sigma_cov_pct": 30.0,
+      "rec_5s_pos_err_m": 0.27,
+      "rec_15s_pos_err_m": 0.63
+    },
+    {
+      "split": "test",
+      "outage_sec": 300,
+      "stop_ratio_pct": 0.0,
+      "mean_speed_mps": 26.08,
+      "velocity_rmse_mps": 15.07,
+      "position_rmse_m": 1948.4,
+      "max_pos_err_m": 3927.46,
+      "pos_3sigma_cov_pct": 18.7,
+      "rec_5s_pos_err_m": 0.24,
+      "rec_15s_pos_err_m": 0.45
+    }
+  ],
+  "test_summary_median": [
+    {
+      "outage_sec": 30,
+      "velocity_rmse_mps": 2.6,
+      "position_rmse_m": 35.87,
+      "max_pos_err_m": 69.72,
+      "pos_3sigma_cov_pct": 65.0
+    },
+    {
+      "outage_sec": 60,
+      "velocity_rmse_mps": 4.53,
+      "position_rmse_m": 119.98,
+      "max_pos_err_m": 235.12,
+      "pos_3sigma_cov_pct": 50.8
+    },
+    {
+      "outage_sec": 120,
+      "velocity_rmse_mps": 10.47,
+      "position_rmse_m": 570.88,
+      "max_pos_err_m": 1115.13,
+      "pos_3sigma_cov_pct": 9.2
+    },
+    {
+      "outage_sec": 300,
+      "velocity_rmse_mps": 15.1,
+      "position_rmse_m": 1748.02,
+      "max_pos_err_m": 3758.69,
+      "pos_3sigma_cov_pct": 7.85
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+drive_id,mean_nis,prior_1hz_pos_rmse_m,prior_1hz_vel_rmse_mps,mean_sigma_dv_mps,mean_abs_dv_res_mps
+2021-12-08-US-LAX-3/SamsungGalaxyS20Ultra,0.523,0.518,0.359,0.172,0.144
+2021-07-19-US-MTV-1/SamsungGalaxyS20Ultra,0.716,0.752,0.422,0.178,0.183
+2021-12-15-US-MTV-1/SamsungGalaxyS20Ultra,0.443,0.46,0.325,0.163,0.112

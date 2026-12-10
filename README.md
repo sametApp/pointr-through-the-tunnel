@@ -2,6 +2,14 @@
 
 An offline-ready smartphone inertial dead-reckoning engine and interactive visual tunnel simulator built for the **PointR "Sr. R&D Engineer, Positioning — Through the Tunnel"** case study ([`docs/Sr. R&D Engineer, Positioning - Case Study.pdf`](<docs/Sr. R&D Engineer, Positioning - Case Study.pdf>)).
 
+> [!IMPORTANT]
+> **Experimental work was done on Kaggle.** The solutions were developed in the notebooks below and then ported into this repository:
+> - **1D KF** (ported to the simulator): https://www.kaggle.com/code/sametkirca/pointr-1d-kf-through-the-tunnel-case-study
+> - **2D EKF (6-state)** (ported to the simulator, primary model): https://www.kaggle.com/code/sametkirca/pointr-6stateekf-through-the-tunnel-case-stu
+> - **GRU (machine learning)** (NOT ported to the simulator; kept as an experimental study on Kaggle only): https://www.kaggle.com/code/sametkirca/pointr-gru-through-the-tunnel-case-stu
+>
+> Local copies of the notebooks and outputs: `kaggle/1D_KF_WithoutGyro/`, `kaggle/EKF_WithGyro/`, `kaggle/GRU_1D_WithoutGyro/`.
+
 The project evaluates a controlled **two-filter ablation** across **49 common-corridor scenarios** (`30 s`, `60 s`, `120 s`, and `300 s` GPS outages) extracted from real smartphone driving traces (`SamsungGalaxyS20Ultra`, GSDC 2022):
 
 - **Method 1 — 1D Linear KF (`[s, v, b_a]`):** Longitudinal accelerometer dead-reckoning lifted onto the road polyline (`RoutePolyline`) for 2D comparison.
@@ -66,7 +74,7 @@ pointr-through-the-tunnel/
 │   └── offline_saved_by_python/     # Archived Python golden reference (51 files, ~131.0 MiB) + QR_PARAMETERS.txt
 ├── tests/                           # Pytest unit, data, and Kaggle parity test suite
 ├── docs/                            # Case study PDF, requirements, architecture, decisions, write-up
-├── kaggle/                          # Read-only reference notebooks & parity CSVs
+├── kaggle/                          # Read-only reference notebooks (1D KF, EKF, GRU) & parity CSVs
 └── data/                            # Read-only 8-drive GSDC 2022 SamsungGalaxyS20Ultra slice
 ```
 
